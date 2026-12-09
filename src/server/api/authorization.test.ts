@@ -119,6 +119,9 @@ const ACCESS: Record<string, Access> = {
     "written.getAvailableYears": "teacher",
     "written.getStatistics": "teacher",
     "written.addScore": "teacher",
+    "written.getScores": "teacher",
+    "written.updateScore": "teacher",
+    "written.deleteScore": "teacher",
     "written.getAllUsers": "teacher",
 };
 

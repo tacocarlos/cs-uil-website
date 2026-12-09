@@ -5,7 +5,7 @@ import { accountLabelSql } from "~/server/accounts";
 import { db } from "~/server/db";
 import { writtenTests } from "~/server/db/schema/written";
 import { user } from "~/server/db/schema/auth";
-import { eq, and, isNull, asc } from "drizzle-orm";
+import { eq, and, isNull, asc, desc } from "drizzle-orm";
 import { inSchool } from "~/server/organizations";
 import {
     mostRecentWrittenCompetition,
@@ -27,6 +27,30 @@ const seasonInput = z.object({
     year: z.number().int().optional(),
     includeFormer: includeFormerInput,
 });
+
+/** A recorded test's editable fields. */
+const scoreFields = {
+    competition: competitionInput,
+    score: z.number().int().min(0).max(100),
+    accuracy: z.number().min(0).max(1),
+    /** YYYY-MM-DD; it also decides the season the test counts toward. */
+    takenAt: z.iso.date(),
+};
+
+/** The test with this id, if its student belongs to the school. */
+function schoolTest(id: string, organizationId: string) {
+    return and(
+        eq(writtenTests.id, id),
+        inSchool(writtenTests.userId, organizationId),
+    );
+}
+
+function testNotFound() {
+    return new TRPCError({
+        code: "NOT_FOUND",
+        message: "That score isn't one of your school's.",
+    });
+}
 
 /** The school's students' tests, from one season year if given. */
 function schoolTests(
@@ -157,14 +181,100 @@ export const writtenRouter = createTRPCRouter({
             );
         }),
 
+    /**
+     * Each recorded test of the school's students, newest first, for
+     * correcting or removing them. Filtered like the leaderboard.
+     */
+    getScores: teacherProcedure
+        .input(
+            z.object({
+                competition: competitionInput.optional(),
+                year: z.number().int().optional(),
+                includeFormer: includeFormerInput,
+            }),
+        )
+        .query(async ({ ctx, input }) => {
+            const rows = await db
+                .select({
+                    id: writtenTests.id,
+                    userId: user.id,
+                    name: user.name,
+                    competition: writtenTests.competition,
+                    score: writtenTests.score,
+                    accuracy: writtenTests.accuracy,
+                    takenAt: writtenTests.takenAt,
+                    seasonYear: writtenTests.seasonYear,
+                    formerAt: member.formerAt,
+                })
+                .from(writtenTests)
+                .innerJoin(user, eq(writtenTests.userId, user.id))
+                .innerJoin(
+                    member,
+                    and(
+                        eq(member.userId, user.id),
+                        eq(member.organizationId, ctx.organizationId),
+                    ),
+                )
+                .where(
+                    and(
+                        input.includeFormer
+                            ? undefined
+                            : isNull(member.formerAt),
+                        input.competition
+                            ? eq(writtenTests.competition, input.competition)
+                            : undefined,
+                        input.year === undefined
+                            ? undefined
+                            : eq(writtenTests.seasonYear, input.year),
+                    ),
+                )
+                .orderBy(
+                    desc(writtenTests.takenAt),
+                    asc(user.name),
+                    asc(writtenTests.id),
+                );
+            return rows.map(({ formerAt, ...row }) => ({
+                ...row,
+                former: formerAt !== null,
+            }));
+        }),
+
+    /**
+     * Corrects a recorded test of one of the school's students (former
+     * ones included). Its season follows the date taken.
+     */
+    updateScore: teacherProcedure
+        .input(z.object({ id: z.string(), ...scoreFields }))
+        .mutation(async ({ ctx, input: { id, ...fields } }) => {
+            const [updated] = await db
+                .update(writtenTests)
+                .set({ ...fields, seasonYear: seasonYearOf(fields.takenAt) })
+                .where(schoolTest(id, ctx.organizationId))
+                .returning({ id: writtenTests.id });
+            if (!updated) throw testNotFound();
+            return updated;
+        }),
+
+    /** Removes a recorded test, e.g. one entered for the wrong student. */
+    deleteScore: teacherProcedure
+        .input(z.object({ id: z.string() }))
+        .mutation(async ({ ctx, input }) => {
+            const [deleted] = await db
+                .delete(writtenTests)
+                .where(schoolTest(input.id, ctx.organizationId))
+                .returning({ id: writtenTests.id });
+            if (!deleted) throw testNotFound();
+            return deleted;
+        }),
+
     // Teachers record scores for their own school's students.
     addScore: teacherProcedure
         .input(
             z.object({
                 userId: z.string(),
-                competition: competitionInput,
-                score: z.number().int().min(0).max(100),
-                accuracy: z.number().min(0).max(1).optional(),
+                competition: scoreFields.competition,
+                score: scoreFields.score,
+                accuracy: scoreFields.accuracy.optional(),
                 takenAt: z.string().optional(),
             }),
         )

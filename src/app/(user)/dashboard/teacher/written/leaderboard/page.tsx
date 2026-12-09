@@ -21,9 +21,18 @@ export default function WrittenLeaderboardPage() {
                 </Link>
                 <div className="mt-4 mb-6 flex items-center justify-between gap-4">
                     <h1 className="text-2xl font-bold">Written test scores</h1>
-                    <Button asChild size="sm">
-                        <Link href="/dashboard/teacher/written">Add score</Link>
-                    </Button>
+                    <div className="flex gap-2">
+                        <Button asChild size="sm" variant="outline">
+                            <Link href="/dashboard/teacher/written/scores">
+                                Edit scores
+                            </Link>
+                        </Button>
+                        <Button asChild size="sm">
+                            <Link href="/dashboard/teacher/written">
+                                Add score
+                            </Link>
+                        </Button>
+                    </div>
                 </div>
                 <WrittenLeaderboard />
             </div>
