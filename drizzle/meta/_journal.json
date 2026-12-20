@@ -127,6 +127,13 @@
       "when": 1797795767594,
       "tag": "0017_collab_submissions",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797801070079,
+      "tag": "0018_friends",
+      "breakpoints": true
     }
   ]
 }

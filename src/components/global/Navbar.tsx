@@ -93,7 +93,7 @@ function activeHref(pathname: string): string | undefined {
 }
 
 /** Paths the Account menu's links lead to. */
-const ACCOUNT_PATHS = ["/dashboard", "/admin", "/join"];
+const ACCOUNT_PATHS = ["/dashboard", "/admin", "/join", "/friends", "/rooms"];
 
 /** The signed-in user (if any) and the links in their Account menu. */
 function useAccount() {
@@ -109,7 +109,13 @@ function useAccount() {
     if (isSiteAdmin(session?.user.role)) {
         links.push({ href: "/admin", label: "Site Admin" });
     }
-    if (session) links.push({ href: "/join", label: "Join a School" });
+    if (session) {
+        links.push(
+            { href: "/friends", label: "Friends" },
+            { href: "/rooms", label: "Rooms" },
+            { href: "/join", label: "Join a School" },
+        );
+    }
 
     return { session, links };
 }
