@@ -23,6 +23,8 @@ import {
 /** WebSocket close codes the editor distinguishes (4000–4999 are app-defined). */
 export const CLOSE_IDLE = 4000;
 export const CLOSE_SERVER_EXITED = 4001;
+/** Standard "Service Restart": the gateway is shutting down (e.g. a deploy). */
+export const CLOSE_RESTART = 1012;
 
 const KILL_GRACE_MS = 5_000;
 
@@ -47,6 +49,7 @@ export class Session {
     private queue: Promise<void> = Promise.resolve();
     private idleTimer: ReturnType<typeof setTimeout> | undefined;
     private disposed = false;
+    private disposing: Promise<void> | undefined;
 
     constructor(
         readonly serverId: string,
@@ -104,8 +107,18 @@ export class Session {
             );
     }
 
-    async dispose(): Promise<void> {
-        if (this.disposed) return;
+    /** Closes the browser connection; the socket's close handler disposes. */
+    closeClient(code: number, reason: string): void {
+        this.callbacks.close(code, reason);
+    }
+
+    /** Safe to call more than once; every caller waits for the cleanup. */
+    dispose(): Promise<void> {
+        this.disposing ??= this.cleanUp();
+        return this.disposing;
+    }
+
+    private async cleanUp(): Promise<void> {
         this.disposed = true;
         clearTimeout(this.idleTimer);
 

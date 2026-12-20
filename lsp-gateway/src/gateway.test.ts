@@ -217,3 +217,19 @@ describe("gateway", () => {
         await closed;
     });
 });
+
+// Last: this stops the gateway.
+describe("shutdown", () => {
+    test("tells editors it's restarting and cleans up sessions", async () => {
+        const { opened, closed } = connect(token());
+        await opened;
+        await waitFor(() =>
+            readdirSync(workspaceRoot).length > 0 ? true : undefined,
+        );
+
+        gateway.kill("SIGTERM");
+        expect(await closed).toBe(1012);
+        expect(await gateway.exited).toBe(0);
+        expect(readdirSync(workspaceRoot)).toEqual([]);
+    });
+});

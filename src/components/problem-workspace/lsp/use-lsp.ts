@@ -17,9 +17,16 @@ import { CLOSE_IDLE, connectLsp, type LspClient } from "./lsp-client";
  * - ready: code intelligence is on
  * - paused: the gateway closed the session after inactivity; reconnects the
  *   next time the user types or clicks into the editor
- * - unavailable: couldn't connect or lost the connection; syntax
- *   highlighting only
+ * - unavailable: couldn't connect, or lost the connection and couldn't get
+ *   it back; syntax highlighting only
  */
+// Waits before each reconnect after a lost connection (e.g. the gateway
+// restarting for a deploy). Once they run out, the editor gives up.
+const RECONNECT_DELAYS_MS = [1_000, 3_000, 10_000, 30_000];
+// A connection that lasted this long earns a fresh set of reconnects, while
+// a server that crashes right after starting still runs out of them.
+const STABLE_CONNECTION_MS = 60_000;
+
 export type LspStatus =
     | "off"
     | "connecting"
@@ -30,8 +37,9 @@ export type LspStatus =
 /**
  * Connects the editor to a language server for the current language, and
  * reconnects when the language changes. After an idle timeout it pauses and
- * reconnects on the user's next activity; any other failure degrades to plain
- * syntax highlighting with a toast. The editor itself keeps working
+ * reconnects on the user's next activity. A lost connection is retried with
+ * backoff; if that fails too, it degrades to plain syntax highlighting with a
+ * toast. The editor itself keeps working
  * throughout.
  */
 export function useLsp(
@@ -47,6 +55,16 @@ export function useLsp(
     // identity isn't meaningful.
     const getSessionRef = useRef(getSession);
     getSessionRef.current = getSession;
+    // Reconnects used since the last stable connection, and when the current
+    // connection became ready. Refs, so they survive the effect re-running.
+    const reconnectAttempt = useRef(0);
+    const readyAt = useRef(0);
+
+    // A new language starts with a full set of reconnects. Declared before
+    // the connect effect so it runs first.
+    useEffect(() => {
+        reconnectAttempt.current = 0;
+    }, [language.id]);
 
     useEffect(() => {
         const family = languageFamily(language.name);
@@ -61,6 +79,7 @@ export function useLsp(
         let binding: IDisposable | undefined;
         let waitingForActivity: IDisposable | undefined;
         let removeDebug: (() => void) | undefined;
+        let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
         const degrade = (title: string, description: string) => {
             removeDebug?.();
@@ -84,6 +103,21 @@ export function useLsp(
             );
         };
 
+        // Lost the connection, or failed while getting it back: try again
+        // after a delay, and degrade once the delays run out.
+        const reconnect = (title: string, description: string) => {
+            const delay = RECONNECT_DELAYS_MS[reconnectAttempt.current];
+            if (delay === undefined) return degrade(title, description);
+            removeDebug?.();
+            binding?.dispose();
+            binding = undefined;
+            if (cancelled) return;
+            reconnectAttempt.current += 1;
+            setStatus("connecting");
+            retryTimer = setTimeout(() => setResumeCount((n) => n + 1), delay);
+        };
+        const reconnecting = reconnectAttempt.current > 0;
+
         setStatus("connecting");
         void (async () => {
             let session: Awaited<ReturnType<typeof getSession>>;
@@ -92,7 +126,7 @@ export function useLsp(
                     server: target.server,
                 });
             } catch {
-                degrade(
+                (reconnecting ? reconnect : degrade)(
                     `Code intelligence unavailable for ${family}`,
                     "Couldn't reach the server. Syntax highlighting still works.",
                 );
@@ -109,16 +143,21 @@ export function useLsp(
                 client = await connectLsp({
                     ...session,
                     target,
-                    onUnexpectedClose: (code) =>
-                        code === CLOSE_IDLE
-                            ? pause()
-                            : degrade(
-                                  `${family} code intelligence disconnected`,
-                                  "Lost the connection to the language server. Syntax highlighting still works.",
-                              ),
+                    onUnexpectedClose: (code) => {
+                        if (code === CLOSE_IDLE) return pause();
+                        if (
+                            Date.now() - readyAt.current >=
+                            STABLE_CONNECTION_MS
+                        )
+                            reconnectAttempt.current = 0;
+                        reconnect(
+                            `${family} code intelligence disconnected`,
+                            "Lost the connection to the language server. Syntax highlighting still works.",
+                        );
+                    },
                 });
             } catch {
-                degrade(
+                (reconnecting ? reconnect : degrade)(
                     `Code intelligence unavailable for ${family}`,
                     "Couldn't connect to the language server. Syntax highlighting still works.",
                 );
@@ -139,11 +178,13 @@ export function useLsp(
             if (process.env.NODE_ENV === "development") {
                 removeDebug = exposeLspDebug(client);
             }
+            readyAt.current = Date.now();
             setStatus("ready");
         })();
 
         return () => {
             cancelled = true;
+            clearTimeout(retryTimer);
             removeDebug?.();
             waitingForActivity?.dispose();
             binding?.dispose();
