@@ -9,6 +9,7 @@ import {
 import { db } from "~/server/db";
 import { featureRequest } from "~/server/db/schema/feature-request";
 import { user } from "~/server/db/schema/auth";
+import { alertSiteAdmins, sendAlert } from "~/server/alerts";
 
 const categoryInput = z.enum(featureRequest.category.enumValues);
 const statusInput = z.enum(featureRequest.featureStatus.enumValues);
@@ -33,6 +34,16 @@ export const featureRequestRouter = createTRPCRouter({
                     message: input.message,
                 })
                 .returning();
+            if (request) {
+                await alertSiteAdmins({
+                    content: `New feature request (${input.category}): ${excerpt(input.message)}`,
+                    redirectUrl: "/admin/requests",
+                    metadata: {
+                        kind: "admin-feature-request",
+                        featureRequestId: request.id,
+                    },
+                });
+            }
             return request;
         }),
 
@@ -153,6 +164,26 @@ export const featureRequestRouter = createTRPCRouter({
                     message: "No such feature request",
                 });
             }
+            await sendAlert([updated.userId], {
+                content: `Your feature request is ${updated.featureStatus}${
+                    updated.adminResponse
+                        ? `: ${excerpt(updated.adminResponse)}`
+                        : "."
+                }`,
+                redirectUrl: "/request",
+                metadata: {
+                    kind: "user-feature-request",
+                    featureRequestId: updated.id,
+                },
+            });
             return updated;
         }),
 });
+
+/** The start of a long message, for an alert's one line. */
+function excerpt(text: string, length = 80) {
+    const oneLine = text.replace(/\s+/g, " ").trim();
+    return oneLine.length <= length
+        ? oneLine
+        : `${oneLine.slice(0, length - 1)}…`;
+}

@@ -56,6 +56,11 @@ const ACCESS: Record<string, Access> = {
     "execute.getLanguages": "public",
     "execute.runCode": "signed-in",
     "execute.submitCode": "signed-in",
+    // Alerts (notifications): each user's own
+    "alert.list": "signed-in",
+    "alert.unreadCount": "signed-in",
+    "alert.markRead": "signed-in",
+    "alert.dismiss": "signed-in",
     // Feature requests: anyone signed in submits; site admins respond
     "featureRequest.submit": "signed-in",
     "featureRequest.getMine": "signed-in",

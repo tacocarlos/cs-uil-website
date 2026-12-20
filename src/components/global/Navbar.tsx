@@ -9,6 +9,7 @@ import { signInUrl } from "~/lib/auth/redirect-utils";
 import { isTeacherRole } from "~/lib/auth/organizations";
 import { isSiteAdmin } from "~/lib/auth/roles";
 import { SchoolSwitcher } from "./school-switcher";
+import { NotificationBell } from "./notification-bell";
 import { NavigationMenu } from "~/components/ui/navigation-menu";
 import {
     NavigationMenuContent,
@@ -212,6 +213,11 @@ function DesktopNavbar() {
                     ),
                 )}
 
+                {session && (
+                    <NavigationMenuItem>
+                        <NotificationBell />
+                    </NavigationMenuItem>
+                )}
                 {session ? (
                     <NavigationMenuItem>
                         <Button
@@ -376,15 +382,18 @@ export default function Navbar() {
                         <DesktopNavbar />
                     </div>
 
-                    {/* Hamburger — visible only below md */}
-                    <button
-                        className="focus:outline-none md:hidden"
-                        onClick={() => setIsMenuOpen((o) => !o)}
-                        aria-label="Toggle menu"
-                        aria-expanded={isMenuOpen}
-                    >
-                        {isMenuOpen ? <CloseButtonSVG /> : <HamburgerSVG />}
-                    </button>
+                    {/* Bell and hamburger — visible only below md */}
+                    <div className="flex items-center gap-1 md:hidden">
+                        <NotificationBell />
+                        <button
+                            className="focus:outline-none"
+                            onClick={() => setIsMenuOpen((o) => !o)}
+                            aria-label="Toggle menu"
+                            aria-expanded={isMenuOpen}
+                        >
+                            {isMenuOpen ? <CloseButtonSVG /> : <HamburgerSVG />}
+                        </button>
+                    </div>
                 </div>
 
                 {/* Mobile menu — a solid panel regardless of scroll state */}
