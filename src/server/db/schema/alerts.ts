@@ -14,10 +14,18 @@ type AdminFeatureRequestMetadata = {
     featureRequestId: number;
 };
 
-/** What an alert is about. More kinds (e.g. room invites) join this union. */
+/** Someone invited the user to a collaborative room. */
+type RoomInviteMetadata = {
+    kind: "room-invite";
+    roomId: string;
+    invitedBy: string;
+};
+
+/** What an alert is about. */
 export type AlertMetadata =
     | UserFeatureRequestMetadata
-    | AdminFeatureRequestMetadata;
+    | AdminFeatureRequestMetadata
+    | RoomInviteMetadata;
 
 export type AlertKind = AlertMetadata["kind"];
 

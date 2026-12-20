@@ -22,7 +22,20 @@ export function signLspToken(
     secret: string,
     now = Date.now(),
 ): string {
-    const payload: LspTokenPayload = {
+    return signGatewayToken(claims, secret, now);
+}
+
+/**
+ * Signs a gateway token with any extra claims (e.g. a collaborative room's
+ * details). The gateway checks `sub`, `srv` and `exp` the same way for
+ * every token.
+ */
+export function signGatewayToken<T extends Omit<LspTokenPayload, "exp">>(
+    claims: T,
+    secret: string,
+    now = Date.now(),
+): string {
+    const payload: T & Pick<LspTokenPayload, "exp"> = {
         ...claims,
         exp: Math.floor(now / 1000) + LSP_TOKEN_TTL_SECONDS,
     };
