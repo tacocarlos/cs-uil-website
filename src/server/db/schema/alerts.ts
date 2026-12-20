@@ -21,11 +21,25 @@ type RoomInviteMetadata = {
     invitedBy: string;
 };
 
+/** Someone sent the user a friend request. */
+type FriendRequestMetadata = {
+    kind: "friend-request";
+    fromUserId: string;
+};
+
+/** Someone accepted the user's friend request. */
+type FriendAcceptedMetadata = {
+    kind: "friend-accepted";
+    userId: string;
+};
+
 /** What an alert is about. */
 export type AlertMetadata =
     | UserFeatureRequestMetadata
     | AdminFeatureRequestMetadata
-    | RoomInviteMetadata;
+    | RoomInviteMetadata
+    | FriendRequestMetadata
+    | FriendAcceptedMetadata;
 
 export type AlertKind = AlertMetadata["kind"];
 

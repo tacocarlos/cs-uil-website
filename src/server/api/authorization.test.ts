@@ -67,6 +67,13 @@ const ACCESS: Record<string, Access> = {
     "collab.listMine": "signed-in",
     "collab.get": "signed-in",
     "collab.invitation": "signed-in",
+    // Friends: each user's own
+    "friend.list": "signed-in",
+    "friend.classmates": "signed-in",
+    "friend.request": "signed-in",
+    "friend.respond": "signed-in",
+    "friend.cancel": "signed-in",
+    "friend.remove": "signed-in",
     "collab.submit": "signed-in",
     "collab.getSubmission": "signed-in",
     "collab.listSubmissions": "signed-in",

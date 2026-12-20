@@ -185,7 +185,12 @@ function MembersPanel({
 
     return (
         <div className="flex flex-col gap-6 px-4 pb-6">
-            {can.invite && <InviteForm roomId={room.id} />}
+            {can.invite && (
+                <>
+                    <InviteFriends room={room} />
+                    <InviteForm roomId={room.id} />
+                </>
+            )}
 
             <Section title="Members">
                 {room.members.map((member) => {
@@ -432,6 +437,69 @@ function Confirm({
     );
 }
 
+/** One-click invites for the caller's friends who aren't in the room yet. */
+function InviteFriends({ room }: { room: Room }) {
+    const friends = api.friend.list.useQuery();
+    const utils = api.useUtils();
+    const [invited, setInvited] = useState<Set<string>>(new Set());
+    const invite = api.collab.invite.useMutation({
+        onSuccess: async (result, input) => {
+            toast(
+                result.status === "already-invited"
+                    ? `${result.name} is already invited.`
+                    : `Invited ${result.name}.`,
+            );
+            if ("userId" in input) {
+                setInvited((prev) => new Set(prev).add(input.userId));
+            }
+            await utils.collab.get.invalidate({ roomId: room.id });
+        },
+        onError: (error) => toast.error(error.message),
+    });
+
+    const inRoom = new Set(room.members.map((m) => m.userId));
+    const pending = new Set(
+        room.invites.filter((i) => i.status === "pending").map((i) => i.userId),
+    );
+    const available = (friends.data?.friends ?? []).filter(
+        (f) => !inRoom.has(f.userId),
+    );
+    if (available.length === 0) return null;
+
+    return (
+        <Section title="Invite friends">
+            {available.map((friend) => {
+                const sent =
+                    pending.has(friend.userId) || invited.has(friend.userId);
+                return (
+                    <Row
+                        key={friend.userId}
+                        start={<Avatar member={friend} here isHost={false} />}
+                        name={friend.name}
+                        note={
+                            friend.username ? `@${friend.username}` : undefined
+                        }
+                    >
+                        <Button
+                            variant={sent ? "ghost" : "outline"}
+                            size="sm"
+                            disabled={sent || invite.isPending}
+                            onClick={() =>
+                                invite.mutate({
+                                    roomId: room.id,
+                                    userId: friend.userId,
+                                })
+                            }
+                        >
+                            {sent ? "Invited" : "Invite"}
+                        </Button>
+                    </Row>
+                );
+            })}
+        </Section>
+    );
+}
+
 /** Invites someone to the room by their exact username or email. */
 function InviteForm({ roomId }: { roomId: string }) {
     const [identifier, setIdentifier] = useState("");
@@ -454,7 +522,7 @@ function InviteForm({ roomId }: { roomId: string }) {
             }}
         >
             <label className="text-sm font-medium" htmlFor="invitee">
-                Invite by username or email
+                Or invite anyone by username or email
             </label>
             <div className="flex gap-2">
                 <Input

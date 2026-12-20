@@ -1,6 +1,6 @@
 import z from "zod";
 import { TRPCError } from "@trpc/server";
-import { and, count, desc, eq, gt, inArray, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { createTRPCRouter, protectedProcedure } from "../trpc";
 import { env } from "~/env";
 import { db } from "~/server/db";
@@ -18,6 +18,8 @@ import { sendAlert } from "~/server/alerts";
 import { after } from "next/server";
 import { kickFromRoom } from "~/server/collab-gateway";
 import { maybeDeleteInactiveRooms } from "~/server/collab-retention";
+import { findUserByIdentifier } from "~/server/users";
+import { areFriends } from "~/server/friends";
 import {
     getRoomSubmission,
     listRoomSubmissions,
@@ -65,6 +67,16 @@ async function alertInvite(
             invitedBy: inviter.id,
         },
     });
+}
+
+/** `userId`'s name, if they're `me`'s friend. */
+async function friendById(me: string, userId: string) {
+    if (!(await areFriends(me, userId))) return undefined;
+    const [found] = await db
+        .select({ id: user.id, name: user.name })
+        .from(user)
+        .where(eq(user.id, userId));
+    return found;
 }
 
 /** Hosts remove others (Leave is for themselves), never the room's creator. */
@@ -260,32 +272,29 @@ export const collabRouter = createTRPCRouter({
         }),
 
     /**
-     * Invites someone by their exact username or email. There's no search,
-     * so students can't browse other users; the result only reveals the
-     * name of the account they already named.
+     * Invites a friend, or anyone by their exact username or email. There's
+     * no search, so students can't browse other users; the result only
+     * reveals the name of the account they already named.
      */
     invite: protectedProcedure
         .input(
-            roomInput.extend({
-                identifier: z.string().trim().min(1).max(320),
-            }),
+            z.union([
+                roomInput.extend({
+                    identifier: z.string().trim().min(1).max(320),
+                }),
+                // A friend, picked from the caller's friends list.
+                roomInput.extend({ userId: z.string().min(1) }),
+            ]),
         )
         .mutation(async ({ ctx, input }) => {
             const room = await requireMember(input.roomId, ctx.user.id);
             const can = permissionsIn(room, ctx.user.id);
             ensureAllowed(can.invite, "Only the host can invite people.");
 
-            const identifier = input.identifier.replace(/^@/, "").toLowerCase();
-            const [invitee] = await db
-                .select({ id: user.id, name: user.name })
-                .from(user)
-                .where(
-                    or(
-                        sql`lower(${user.email}) = ${identifier}`,
-                        sql`lower(${user.username}) = ${identifier}`,
-                    ),
-                )
-                .limit(1);
+            const invitee =
+                "identifier" in input
+                    ? await findUserByIdentifier(input.identifier)
+                    : await friendById(ctx.user.id, input.userId);
             if (!invitee) {
                 throw new TRPCError({
                     code: "NOT_FOUND",
