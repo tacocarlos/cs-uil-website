@@ -66,6 +66,11 @@ export default function Whiteboard({
         [map],
     );
 
+    // What's saved so far. Applying it after mounting isn't enough:
+    // Excalidraw finishes starting up after handing over its API, and then
+    // replaces the scene with its initial data.
+    const [initialData] = useState(() => ({ elements: sync.remote() }));
+
     // Teammates' changes (and this browser's saved copy) onto the board.
     useEffect(() => {
         if (!api) return;
@@ -142,6 +147,7 @@ export default function Whiteboard({
         >
             <Excalidraw
                 excalidrawAPI={setApi}
+                initialData={initialData}
                 theme={resolvedTheme === "dark" ? "dark" : "light"}
                 isCollaborating={!!awareness}
                 onPointerUpdate={({ pointer }) =>

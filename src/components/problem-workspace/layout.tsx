@@ -190,12 +190,12 @@ export function EditorPane({
                     className={cn(
                         "flex flex-1 flex-wrap items-center justify-between gap-2",
                         // Code controls don't apply to the whiteboard.
-                        onBoard && "invisible",
+                        onBoard && "hidden",
                     )}
                 >
                     {toolbar}
                 </div>
-                <div className="flex items-center">
+                <div className="ml-auto flex items-center">
                     <Button
                         variant="ghost"
                         size="icon"
@@ -223,30 +223,39 @@ export function EditorPane({
                 </div>
             </div>
             {whiteboard && boardOpened && (
-                <div className={cn("min-h-0 flex-1", !onBoard && "hidden")}>
-                    {whiteboard(onBoard)}
+                <div
+                    className={cn(
+                        "relative min-h-0 flex-1",
+                        !onBoard && "hidden",
+                    )}
+                >
+                    {/* Excalidraw needs a box with a definite size. */}
+                    <div className="absolute inset-0">
+                        {whiteboard(onBoard)}
+                    </div>
                 </div>
             )}
-            <ResizablePanelGroup
-                direction="vertical"
-                className={cn(onBoard && "hidden")}
-            >
-                <ResizablePanel defaultSize={70} minSize={30}>
-                    {editor}
-                </ResizablePanel>
-                <ResizableHandle className="bg-border hover:bg-ring h-1" />
-                <ResizablePanel
-                    ref={ioPanel}
-                    defaultSize={30}
-                    minSize={20}
-                    collapsible
-                    collapsedSize={0}
-                    onCollapse={() => setIoHidden(true)}
-                    onExpand={() => setIoHidden(false)}
-                >
-                    {io}
-                </ResizablePanel>
-            </ResizablePanelGroup>
+            {/* Hidden through a wrapper: the panel group sets its own
+                inline display, which would override a class on it. */}
+            <div className={cn("min-h-0 flex-1", onBoard && "hidden")}>
+                <ResizablePanelGroup direction="vertical">
+                    <ResizablePanel defaultSize={70} minSize={30}>
+                        {editor}
+                    </ResizablePanel>
+                    <ResizableHandle className="bg-border hover:bg-ring h-1" />
+                    <ResizablePanel
+                        ref={ioPanel}
+                        defaultSize={30}
+                        minSize={20}
+                        collapsible
+                        collapsedSize={0}
+                        onCollapse={() => setIoHidden(true)}
+                        onExpand={() => setIoHidden(false)}
+                    >
+                        {io}
+                    </ResizablePanel>
+                </ResizablePanelGroup>
+            </div>
             <div
                 className={cn(
                     "bg-card flex items-center justify-between border-t px-4 py-3",

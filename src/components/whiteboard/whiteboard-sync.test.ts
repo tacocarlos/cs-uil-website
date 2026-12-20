@@ -95,6 +95,31 @@ describe("createWhiteboardSync", () => {
         expect(mapB.get("box")).toEqual(el("box", 2, 4));
     });
 
+    test("keeps up with elements edited in place, as Excalidraw does", () => {
+        const doc = new Y.Doc();
+        const map = doc.getMap<SyncedElement & { width: number }>("wb");
+        const sync = createWhiteboardSync(map);
+        // What a teammate (or the saved copy) receives: the updates sent.
+        const teammate = new Y.Doc();
+        doc.on("update", (u: Uint8Array) => Y.applyUpdate(teammate, u));
+        const theirs = () => teammate.getMap("wb").get("box");
+
+        // Drawing a box: the same object grows, its version bumped each time.
+        const box = { ...el("box", 1), width: 0 };
+        sync.push([box]);
+        box.width = 120;
+        box.version = 2;
+        sync.push([box]);
+        expect(theirs()).toMatchObject({ version: 2, width: 120 });
+
+        // Editing an element the board got from the map is sent too.
+        const [fromMap] = sync.remote();
+        fromMap!.width = 999;
+        fromMap!.version = 3;
+        sync.push([fromMap!]);
+        expect(theirs()).toMatchObject({ version: 3, width: 999 });
+    });
+
     test("images and embeds are neither stored nor shown", () => {
         const doc = new Y.Doc();
         const map = doc.getMap<SyncedElement>("wb");

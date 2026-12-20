@@ -38,6 +38,15 @@ export function supersedes(
     return next.versionNonce < current.versionNonce;
 }
 
+/**
+ * A copy of an element. Excalidraw edits its elements in place, and a Y.Map
+ * keeps the very object it's given, so storing or handing out the same
+ * object would let the board change the map without sending an update.
+ */
+function copy<E>(element: E): E {
+    return structuredClone(element);
+}
+
 /** Marks map writes made by this board, to tell them apart from teammates'. */
 export const LOCAL_ORIGIN = Symbol("whiteboard-local");
 
@@ -63,7 +72,7 @@ export function createWhiteboardSync<E extends SyncedElement>(map: Y.Map<E>) {
                 for (const element of changed) {
                     seen.set(element.id, stamp(element));
                     if (supersedes(element, map.get(element.id))) {
-                        map.set(element.id, element);
+                        map.set(element.id, copy(element));
                     }
                 }
             };
@@ -71,9 +80,9 @@ export function createWhiteboardSync<E extends SyncedElement>(map: Y.Map<E>) {
             else write();
         },
 
-        /** The map's elements (allowed ones), noted as seen. */
+        /** Copies of the map's elements (allowed ones), noted as seen. */
         remote(): E[] {
-            const elements = [...map.values()].filter(isAllowed);
+            const elements = [...map.values()].filter(isAllowed).map(copy);
             for (const element of elements) {
                 seen.set(element.id, stamp(element));
             }
