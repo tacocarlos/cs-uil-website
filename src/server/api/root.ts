@@ -12,6 +12,7 @@ import { adminRouter } from "./routers/admin";
 import { analyticsRouter } from "./routers/analytics";
 import { prairielearnRouter } from "./routers/prairielearn";
 import { alertRouter } from "./routers/alert";
+import { collabRouter } from "./routers/collab";
 
 /**
  * This is the primary router for your server.
@@ -32,6 +33,7 @@ export const appRouter = createTRPCRouter({
     analytics: analyticsRouter,
     prairielearn: prairielearnRouter,
     alert: alertRouter,
+    collab: collabRouter,
 });
 
 // export type definition of API

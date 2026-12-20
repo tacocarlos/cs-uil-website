@@ -61,6 +61,19 @@ const ACCESS: Record<string, Access> = {
     "alert.unreadCount": "signed-in",
     "alert.markRead": "signed-in",
     "alert.dismiss": "signed-in",
+    // Collaborative rooms: anyone signed in; each procedure then checks
+    // room membership and the room's rules
+    "collab.create": "signed-in",
+    "collab.listMine": "signed-in",
+    "collab.get": "signed-in",
+    "collab.invite": "signed-in",
+    "collab.respondToInvite": "signed-in",
+    "collab.revokeInvite": "signed-in",
+    "collab.restoreInvite": "signed-in",
+    "collab.removeMember": "signed-in",
+    "collab.leave": "signed-in",
+    "collab.delete": "signed-in",
+    "collab.getConnection": "signed-in",
     // Feature requests: anyone signed in submits; site admins respond
     "featureRequest.submit": "signed-in",
     "featureRequest.getMine": "signed-in",
