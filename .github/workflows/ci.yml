@@ -40,9 +40,13 @@ jobs:
               with:
                   bun-version: 1.3.10
 
+            # The gateway has its own dependencies; the LSP client test
+            # starts it, so install them here too.
             - name: Install
               id: install
-              run: bun install --frozen-lockfile
+              run: |
+                  bun install --frozen-lockfile
+                  bun install --frozen-lockfile --cwd lsp-gateway
 
             # Later steps run even if an earlier check fails, so one run
             # reports every problem.
@@ -61,11 +65,10 @@ jobs:
               if: ${{ !cancelled() && steps.install.outcome == 'success' }}
               run: npm test
 
-            # The gateway has its own dependencies, typecheck and bun tests.
+            # The gateway's own typecheck and bun tests.
             - name: Gateway
-              if: ${{ !cancelled() }}
+              if: ${{ !cancelled() && steps.install.outcome == 'success' }}
               working-directory: lsp-gateway
               run: |
-                  bun install --frozen-lockfile
                   bun run typecheck
                   bun test
