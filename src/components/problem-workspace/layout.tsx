@@ -3,10 +3,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ImperativePanelHandle } from "react-resizable-panels";
 import {
+    Code2,
     Maximize2,
     Minimize2,
     PanelBottomClose,
     PanelBottomOpen,
+    PenLine,
 } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import {
@@ -116,6 +118,10 @@ export function ProblemSidebar({ tabs }: { tabs: SidebarTab[] }) {
  * The I/O panel can be hidden, and "full screen" lays the pane over the whole
  * viewport (covering the navbar and problem column) with I/O hidden. Hidden
  * I/O comes back on its own when a run produces output.
+ *
+ * With `whiteboard`, a Code / Whiteboard switch swaps the editor for a
+ * whiteboard. Both stay mounted once shown, so switching keeps the editor
+ * (and its language server) and the drawing as they were.
  */
 export function EditorPane({
     toolbar,
@@ -123,6 +129,7 @@ export function EditorPane({
     io,
     footer,
     outputVersion,
+    whiteboard,
 }: {
     toolbar: ReactNode;
     editor: ReactNode;
@@ -130,7 +137,18 @@ export function EditorPane({
     footer: ReactNode;
     /** Changes whenever new output arrives; reveals a hidden I/O panel. */
     outputVersion?: number;
+    /** Renders the whiteboard; `visible` is whether it's on screen. */
+    whiteboard?: (visible: boolean) => ReactNode;
 }) {
+    const [view, setView] = useState<"code" | "whiteboard">("code");
+    // Loaded on first use (it's large), then kept.
+    const [boardOpened, setBoardOpened] = useState(false);
+    const onBoard = view === "whiteboard";
+    function show(next: "code" | "whiteboard") {
+        if (next === "whiteboard") setBoardOpened(true);
+        setView(next);
+    }
+
     const ioPanel = useRef<ImperativePanelHandle>(null);
     const [ioHidden, setIoHidden] = useState(false);
     const [fullscreen, setFullscreen] = useState(false);
@@ -167,13 +185,21 @@ export function EditorPane({
             )}
         >
             <div className="bg-card flex items-center gap-2 border-b px-4 py-2">
-                <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
+                {whiteboard && <ViewSwitch view={view} onChange={show} />}
+                <div
+                    className={cn(
+                        "flex flex-1 flex-wrap items-center justify-between gap-2",
+                        // Code controls don't apply to the whiteboard.
+                        onBoard && "hidden",
+                    )}
+                >
                     {toolbar}
                 </div>
-                <div className="flex items-center">
+                <div className="ml-auto flex items-center">
                     <Button
                         variant="ghost"
                         size="icon"
+                        className={cn(onBoard && "hidden")}
                         onClick={() => setIoVisible(ioHidden)}
                         title={ioHidden ? "Show I/O panel" : "Hide I/O panel"}
                         aria-label={
@@ -196,26 +222,87 @@ export function EditorPane({
                     </Button>
                 </div>
             </div>
-            <ResizablePanelGroup direction="vertical">
-                <ResizablePanel defaultSize={70} minSize={30}>
-                    {editor}
-                </ResizablePanel>
-                <ResizableHandle className="bg-border hover:bg-ring h-1" />
-                <ResizablePanel
-                    ref={ioPanel}
-                    defaultSize={30}
-                    minSize={20}
-                    collapsible
-                    collapsedSize={0}
-                    onCollapse={() => setIoHidden(true)}
-                    onExpand={() => setIoHidden(false)}
+            {whiteboard && boardOpened && (
+                <div
+                    className={cn(
+                        "relative min-h-0 flex-1",
+                        !onBoard && "hidden",
+                    )}
                 >
-                    {io}
-                </ResizablePanel>
-            </ResizablePanelGroup>
-            <div className="bg-card flex items-center justify-between border-t px-4 py-3">
+                    {/* Excalidraw needs a box with a definite size. */}
+                    <div className="absolute inset-0">
+                        {whiteboard(onBoard)}
+                    </div>
+                </div>
+            )}
+            {/* Hidden through a wrapper: the panel group sets its own
+                inline display, which would override a class on it. */}
+            <div className={cn("min-h-0 flex-1", onBoard && "hidden")}>
+                <ResizablePanelGroup direction="vertical">
+                    <ResizablePanel defaultSize={70} minSize={30}>
+                        {editor}
+                    </ResizablePanel>
+                    <ResizableHandle className="bg-border hover:bg-ring h-1" />
+                    <ResizablePanel
+                        ref={ioPanel}
+                        defaultSize={30}
+                        minSize={20}
+                        collapsible
+                        collapsedSize={0}
+                        onCollapse={() => setIoHidden(true)}
+                        onExpand={() => setIoHidden(false)}
+                    >
+                        {io}
+                    </ResizablePanel>
+                </ResizablePanelGroup>
+            </div>
+            <div
+                className={cn(
+                    "bg-card flex items-center justify-between border-t px-4 py-3",
+                    onBoard && "hidden",
+                )}
+            >
                 {footer}
             </div>
+        </div>
+    );
+}
+
+function ViewSwitch({
+    view,
+    onChange,
+}: {
+    view: "code" | "whiteboard";
+    onChange: (view: "code" | "whiteboard") => void;
+}) {
+    const options = [
+        { value: "code", label: "Code", icon: Code2 },
+        { value: "whiteboard", label: "Whiteboard", icon: PenLine },
+    ] as const;
+    return (
+        <div
+            role="radiogroup"
+            aria-label="View"
+            className="bg-muted flex shrink-0 rounded-md p-0.5"
+        >
+            {options.map(({ value, label, icon: Icon }) => (
+                <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={view === value}
+                    onClick={() => onChange(value)}
+                    className={cn(
+                        "flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors",
+                        view === value
+                            ? "bg-background text-foreground shadow-xs"
+                            : "text-muted-foreground hover:text-foreground",
+                    )}
+                >
+                    <Icon className="h-3.5 w-3.5" />
+                    {label}
+                </button>
+            ))}
         </div>
     );
 }

@@ -25,6 +25,10 @@ import { useTestIO } from "~/components/problem-workspace/use-test-io";
 import { RoomPresence } from "~/components/collab/room-presence";
 import { RoomSubmissions } from "~/components/collab/room-submissions-list";
 import {
+    LazyWhiteboard,
+    WHITEBOARD_KEY,
+} from "~/components/whiteboard/lazy-whiteboard";
+import {
     type CollabStatus,
     useCollabDocument,
 } from "~/components/collab/use-collab-document";
@@ -188,6 +192,15 @@ export default function RoomWorkspace({
                 />
             }
             outputVersion={io.outputVersion}
+            whiteboard={(visible) =>
+                collab.shared ? (
+                    <LazyWhiteboard
+                        elements={collab.shared.doc.getMap(WHITEBOARD_KEY)}
+                        awareness={collab.shared.awareness}
+                        visible={visible}
+                    />
+                ) : null
+            }
             footer={
                 <>
                     {can.run && <RunButton onRun={run} isRunning={isRunning} />}
