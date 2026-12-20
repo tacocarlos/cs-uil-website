@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
+import { useEffect } from "react";
 import { useSession } from "auth-client";
+import { cleanUpLocalCopies } from "~/components/collab/local-copies";
 import { Button } from "~/components/ui/button";
 import { StartRoomDialog } from "~/components/collab/start-room-dialog";
 import { RULESET_LABELS } from "~/lib/collab/rulesets";
@@ -14,6 +16,12 @@ export default function RoomsPage() {
     const rooms = api.collab.listMine.useQuery(undefined, {
         enabled: !!session,
     });
+
+    // Copies of rooms not opened lately, or left, stop taking up space.
+    const myRooms = rooms.data;
+    useEffect(() => {
+        if (myRooms) cleanUpLocalCopies(new Set(myRooms.map((r) => r.id)));
+    }, [myRooms]);
 
     if (isPending) return null;
     if (!session) {

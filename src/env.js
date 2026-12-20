@@ -32,6 +32,10 @@ export const env = createEnv({
         LSP_GATEWAY_URL: z.url().optional(),
         LSP_GATEWAY_SECRET: z.string().min(32).optional(),
 
+        // Authorizes scheduled jobs (`Authorization: Bearer <secret>`), e.g.
+        // the daily cleanup of inactive rooms. Unset = those routes are off.
+        CRON_SECRET: z.string().min(16).optional(),
+
         // Development only: comma-separated host:port of databases where the
         // fake "Dev Student"/"Dev Teacher" logins may be used.
         DEV_LOGIN_DATABASE_HOSTS: z.string().optional(),
@@ -68,6 +72,7 @@ export const env = createEnv({
         LSP_GATEWAY_URL: process.env.LSP_GATEWAY_URL,
         LSP_GATEWAY_SECRET: process.env.LSP_GATEWAY_SECRET,
         DEV_LOGIN_DATABASE_HOSTS: process.env.DEV_LOGIN_DATABASE_HOSTS,
+        CRON_SECRET: process.env.CRON_SECRET,
         // NEXT_PUBLIC_CLIENTVAR: process.env.NEXT_PUBLIC_CLIENTVAR,
     },
     /**
