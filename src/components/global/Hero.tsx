@@ -1,5 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
+import { ArrowRight } from "lucide-react";
+import { Button } from "~/components/ui/button";
 
 const Hero = () => {
     return (
@@ -11,12 +13,13 @@ const Hero = () => {
                 <p className="mx-auto mb-8 max-w-3xl text-xl md:text-2xl">
                     Compete, learn, and excel in computer science competitions
                 </p>
-                <Link
-                    href="/resources"
-                    className="bg-highlight text-highlight-foreground hover:bg-highlight/90 rounded-lg px-8 py-3 font-medium shadow-md transition-colors"
+                <Button
+                    asChild
+                    expandIcon={ArrowRight}
+                    className="bg-highlight text-highlight-foreground hover:bg-highlight/90 h-auto rounded-lg px-8 py-3 text-base shadow-md"
                 >
-                    View Resources
-                </Link>
+                    <Link href="/resources">View Resources</Link>
+                </Button>
             </div>
         </section>
     );
