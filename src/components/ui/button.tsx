@@ -39,19 +39,61 @@ function Button({
     variant,
     size,
     asChild = false,
+    expandIcon: ExpandIcon,
+    children,
     ...props
 }: React.ComponentProps<"button"> &
     VariantProps<typeof buttonVariants> & {
         asChild?: boolean;
+        /**
+         * An icon (e.g. ArrowRight) that slides in after the label on hover
+         * or keyboard focus.
+         */
+        expandIcon?: React.ElementType;
     }) {
     const Comp = asChild ? Slot : "button";
+
+    let content = children;
+    if (ExpandIcon) {
+        const icon = (
+            <span
+                aria-hidden
+                className="w-0 translate-x-full overflow-hidden opacity-0 transition-all duration-200 group-hover:w-6 group-hover:translate-x-0 group-hover:pl-2 group-hover:opacity-100 group-focus-visible:w-6 group-focus-visible:translate-x-0 group-focus-visible:pl-2 group-focus-visible:opacity-100 motion-reduce:transition-none"
+            >
+                <ExpandIcon />
+            </span>
+        );
+        // With asChild, the icon goes inside the child (e.g. a Link): Slot
+        // takes exactly one element.
+        content =
+            asChild &&
+            React.isValidElement<{ children?: React.ReactNode }>(children) ? (
+                React.cloneElement(
+                    children,
+                    undefined,
+                    children.props.children,
+                    icon,
+                )
+            ) : (
+                <>
+                    {children}
+                    {icon}
+                </>
+            );
+    }
 
     return (
         <Comp
             data-slot="button"
-            className={cn(buttonVariants({ variant, size, className }))}
+            className={cn(
+                buttonVariants({ variant, size }),
+                ExpandIcon && "group gap-0",
+                className,
+            )}
             {...props}
-        />
+        >
+            {content}
+        </Comp>
     );
 }
 
