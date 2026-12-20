@@ -2,43 +2,44 @@ import { useEffect, useRef, useState } from "react";
 import type { Monaco } from "@monaco-editor/react";
 import type { editor } from "monaco-editor";
 import { toast } from "sonner";
-import { DEFAULT_LANGUAGE_ID, findLanguage } from "./languages";
+import { findLanguage } from "./languages";
 import { useLsp } from "./lsp/use-lsp";
 import { useLanguages, type LanguageOptions } from "./use-languages";
-import {
-    readStorage,
-    useHydrated,
-    usePersistedState,
-    writeStorage,
-} from "./use-persisted-state";
+import { usePersistedState } from "./use-persisted-state";
 import { useEditorOptions } from "./editor-options";
 import { DEFAULT_THEME_ID, findTheme, loadThemeData } from "./editor-themes";
 import { registerPythonFormatter } from "./python-format";
+import type { EditorDocument } from "./editor-document";
+import { useLocalDocument } from "./local-document";
 
 /**
- * Owns the Monaco instance and the selected language. Code is saved to
- * localStorage per language (`<storagePrefix>-code-<languageId>`) so switching
- * languages never loses work.
- *
- * Don't mount the editor until `isReady`: the saved language may not be in
- * the fallback list, or (while hydrating) not read yet, and mounting early
- * would load the wrong code. Monaco only uses the first `onMount` it gets.
+ * The editor for a page, with its code and language saved in this
+ * browser's localStorage under `storagePrefix` (see local-document.ts).
  */
 export function useCodeEditor(
     storagePrefix: string,
     languageOptions?: LanguageOptions,
 ) {
+    return useEditorCore(useLocalDocument(storagePrefix), languageOptions);
+}
+
+/**
+ * Owns the Monaco instance, the languages, themes, options, LSP and
+ * formatting; `document` holds the code and selected language.
+ *
+ * Don't mount the editor until `isReady`: the document's language may not be
+ * in the fallback list, or (while hydrating) not read yet, and mounting early
+ * would load the wrong code. Monaco only uses the first `onMount` it gets.
+ */
+export function useEditorCore(
+    document: EditorDocument,
+    languageOptions?: LanguageOptions,
+) {
     const { languages, isReady: languagesReady } =
         useLanguages(languageOptions);
-    // Saved settings render as their defaults until hydration finishes.
-    const hydrated = useHydrated();
-    const isReady = languagesReady && hydrated;
-    const [savedLanguageId, setLanguageId] = usePersistedState(
-        `${storagePrefix}-language`,
-        DEFAULT_LANGUAGE_ID,
-    );
-    // Falls back to the default if the saved language isn't on this Judge0.
-    const language = findLanguage(languages, savedLanguageId);
+    const isReady = languagesReady && document.isReady;
+    // Falls back to the default if the language isn't on this Judge0.
+    const language = findLanguage(languages, document.languageId);
 
     const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
     // State (not just a ref) so the LSP connection starts once Monaco mounts.
@@ -100,32 +101,19 @@ export function useCodeEditor(
         mounted?.editor.getModel()?.updateOptions({ tabSize, insertSpaces });
     }, [mounted, tabSize, insertSpaces]);
 
-    // The change listener is registered once on mount, so it reads the active
-    // language through a ref rather than the (stale) closure value.
-    const languageIdRef = useRef(language.id);
-
-    const codeKey = (id: string) => `${storagePrefix}-code-${id}`;
-    const savedCodeOrStarter = (id: string) =>
-        readStorage(codeKey(id)) ?? findLanguage(languages, id).starterCode;
-
     function onMount(instance: editor.IStandaloneCodeEditor, monaco: Monaco) {
-        languageIdRef.current = language.id;
         registerPythonFormatter(monaco);
-        instance.setValue(savedCodeOrStarter(language.id));
-        instance.onDidChangeModelContent(() => {
-            writeStorage(codeKey(languageIdRef.current), instance.getValue());
-        });
+        document.attach(instance, language.id, language.starterCode);
         editorRef.current = instance;
         setMounted({ editor: instance, monaco });
         toast("Editor initialized.");
     }
 
     function changeLanguage(newId: string) {
-        // Advance the ref BEFORE setValue so the synchronous change listener
-        // saves the restored code under the new language's key.
-        languageIdRef.current = newId;
-        editorRef.current?.setValue(savedCodeOrStarter(newId));
-        setLanguageId(newId);
+        document.switchLanguage(
+            newId,
+            findLanguage(languages, newId).starterCode,
+        );
     }
 
     /** Current editor contents, or null (with a toast) if Monaco hasn't mounted. */
@@ -138,7 +126,7 @@ export function useCodeEditor(
     }
 
     function resetCode() {
-        editorRef.current?.setValue(language.starterCode);
+        document.reset(language.starterCode);
     }
 
     // Python formats in the browser (see python-format.ts); other languages
@@ -177,4 +165,4 @@ export function useCodeEditor(
     };
 }
 
-export type CodeEditorState = ReturnType<typeof useCodeEditor>;
+export type CodeEditorState = ReturnType<typeof useEditorCore>;
