@@ -12,6 +12,13 @@ export const DEV_ACCOUNTS = {
         username: "dev_student",
         role: "student",
     },
+    // A second student, e.g. for trying collaborative rooms with two people.
+    student2: {
+        name: "Dev Student 2",
+        email: "dev-student-2@dev.local",
+        username: "dev_student_2",
+        role: "student",
+    },
     teacher: {
         name: "Dev Teacher",
         email: "dev-teacher@dev.local",

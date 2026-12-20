@@ -22,6 +22,7 @@ import ProblemStatement from "~/components/problem-workspace/problem-statement";
 import { useCodeEditor } from "~/components/problem-workspace/use-code-editor";
 import { useRunCode } from "~/components/problem-workspace/use-run-code";
 import { useTestIO } from "~/components/problem-workspace/use-test-io";
+import { StartRoomButton } from "~/components/collab/start-room-button";
 import PastSubmissions from "./components/past-submissions";
 
 export default function PageCore({ problem }: { problem: Problem }) {
@@ -92,6 +93,9 @@ export default function PageCore({ problem }: { problem: Problem }) {
                         <>
                             <LanguageSelect editor={codeEditor} />
                             <EditorOptionsMenu editor={codeEditor} />
+                            {session && (
+                                <StartRoomButton problemId={problem.id} />
+                            )}
                             <ResetCodeButton editor={codeEditor} />
                         </>
                     }

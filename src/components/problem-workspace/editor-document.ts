@@ -1,6 +1,6 @@
 import type { editor } from "monaco-editor";
 
-/** The parts of the Monaco editor a document reads and writes. */
+/** The parts of the Monaco editor the local document reads and writes. */
 export type DocumentEditor = Pick<
     editor.IStandaloneCodeEditor,
     "getValue" | "setValue" | "onDidChangeModelContent"
@@ -12,7 +12,8 @@ export type DocumentEditor = Pick<
  * the LSP, formatting.
  *
  * - local (local-document.ts): this browser's localStorage, per page
- * - collaborative rooms (planned): a document shared with teammates
+ * - collaborative rooms (components/collab/use-collab-document.ts): a
+ *   document shared with teammates
  *
  * Ids passed in are already resolved against the available languages, and
  * starter code is that language's.
@@ -27,7 +28,7 @@ export type EditorDocument = {
     languageId: string;
     /** Fills the newly mounted editor and keeps the document in step with it. */
     attach: (
-        editor: DocumentEditor,
+        editor: editor.IStandaloneCodeEditor,
         languageId: string,
         starterCode: string,
     ) => void;

@@ -123,7 +123,10 @@ ENV JAVA_HOME=/opt/java/openjdk \
     PATH="/opt/java/openjdk/bin:/opt/jdtls/bin:/opt/dotnet:/opt/csharp-ls:/opt/cargo/bin:${PATH}"
 
 WORKDIR /app
-COPY package.json tsconfig.json ./
+# Dependencies before source, so code changes reuse this layer.
+COPY package.json bun.lock ./
+RUN bun install --production --frozen-lockfile
+COPY tsconfig.json ./
 COPY src ./src
 
 USER bun

@@ -12,6 +12,7 @@
     "db:seed": "bun dev-scripts/seed-dummy-data.ts",
     "db:studio": "drizzle-kit studio",
     "dev": "next dev --turbo",
+    "launch": "node dev-scripts/launch.mjs",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,mdx}\" --cache",
     "format:write": "prettier --write \"**/*.{ts,tsx,js,jsx,mdx}\" --cache",
     "lint": "eslint .",
@@ -78,6 +79,7 @@
     "input-otp": "^1.4.2",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
+    "lib0": "0.2.121",
     "lucide-react": "^0.542.0",
     "monaco-editor": "0.53.0",
     "monaco-themes": "^0.4.8",
@@ -101,6 +103,11 @@
     "tailwind-merge": "^3.4.0",
     "use-file-picker": "^2.1.4",
     "vaul": "^1.1.2",
+    "y-indexeddb": "9.0.12",
+    "y-monaco": "0.1.6",
+    "y-protocols": "1.0.7",
+    "y-websocket": "3.1.0",
+    "yjs": "13.6.33",
     "zod": "^4.2.1"
   },
   "devDependencies": {

@@ -11,9 +11,10 @@
  * production. Dummy users have @seed.local emails and dummy schools have
  * IDs starting with "seed-"; everything else is left alone. The dummy users
  * can't sign in; use the dev accounts for that (they're in Groveton, along
- * with some dummy students). The dev student and teacher also get practice
+ * with some dummy students). Every dev account is created if it doesn't
+ * exist yet, and the dev student and teacher also get practice
  * submissions, with IDs starting with "seed-", and runs on a few other
- * problems, if they've signed in before.
+ * problems.
  *
  * Groveton also gets the PrairieLearn practice-test leaderboard, turned on
  * and connected to a course with the made-up ID "seed" (never synced, and
@@ -36,6 +37,7 @@ import { member, organization } from "~/server/db/schema/organization";
 import { problemRun, submission } from "~/server/db/schema/submission";
 import { featureRequest } from "~/server/db/schema/feature-request";
 import { ensureDefaultOrganization } from "~/server/organizations";
+import { ensureDevAccount } from "~/server/dev-accounts";
 import { writtenTests } from "~/server/db/schema/written";
 import {
     prairielearnAssessment,
@@ -750,12 +752,17 @@ async function insertDummyData() {
         })),
     );
 
+    // Ready to sign in as, and present for the activity below.
+    for (const kind of Object.keys(DEV_ACCOUNTS) as DevAccountKind[]) {
+        await ensureDevAccount(kind);
+    }
     const dev = await insertDevActivity(rand, now);
     const practiceAttempts = await insertPrairieLearnData(rand, now);
 
     console.log(
         `Added ${SCHOOLS.length} schools, ${users.length} users ` +
             `(${users.length - students.length} teachers), ` +
+            `${Object.keys(DEV_ACCOUNTS).length} dev accounts, ` +
             `${submissions.length} submissions, ${scores.length} written scores, ` +
             `${FEATURE_REQUESTS.length} feature requests, ` +
             `${dev.submissions} dev account submissions, ` +

@@ -1,0 +1,161 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect } from "react";
+import { Button } from "~/components/ui/button";
+import { CodeEditor } from "~/components/problem-workspace/code-editor";
+import {
+    LanguageSelect,
+    ResetCodeButton,
+    RunButton,
+} from "~/components/problem-workspace/editor-controls";
+import { EditorOptionsMenu } from "~/components/problem-workspace/editor-options-menu";
+import { IOPanel } from "~/components/problem-workspace/io-panel";
+import {
+    EditorPane,
+    ProblemSidebar,
+    ProblemWorkspace,
+} from "~/components/problem-workspace/layout";
+import ProblemStatement from "~/components/problem-workspace/problem-statement";
+import { useEditorCore } from "~/components/problem-workspace/use-code-editor";
+import { useRunCode } from "~/components/problem-workspace/use-run-code";
+import { useTestIO } from "~/components/problem-workspace/use-test-io";
+import { InviteButton, RoomPresence } from "~/components/collab/room-presence";
+import {
+    type CollabStatus,
+    useCollabDocument,
+} from "~/components/collab/use-collab-document";
+import { permissions } from "~/lib/collab/rulesets";
+import type { Problem } from "~/server/db/schema/types";
+import { api, type RouterOutputs } from "~/trpc/react";
+import { Centered } from "./room-page";
+
+type Room = RouterOutputs["collab"]["get"];
+
+/** Why the room closed this connection, for good. */
+const ENDED: Partial<Record<CollabStatus, string>> = {
+    removed: "You're no longer in this room.",
+    deleted: "This room was deleted.",
+    full: "This room is full.",
+    "too-many": "You have too many rooms open. Close one and reload.",
+};
+
+/**
+ * A room's shared editor. The code is shared (with teammates' cursors); test
+ * input and output stay on each student's device.
+ */
+export default function RoomWorkspace({
+    room,
+    me,
+    problem,
+}: {
+    room: Room;
+    me: { userId: string; name: string };
+    problem: Problem | null;
+}) {
+    const collab = useCollabDocument(room.id, me);
+    // Sandbox rooms offer the languages with code intelligence, like the
+    // sandbox page.
+    const codeEditor = useEditorCore(
+        collab.document,
+        problem ? undefined : { lspOnly: true },
+    );
+    const io = useTestIO(`room-${room.id}`, problem?.defaultInputFile ?? "");
+    const { run, isRunning } = useRunCode(codeEditor, io, problem?.id);
+    // From live host control, not the possibly stale database copy.
+    const can = permissions(room.rules, collab.isHost);
+
+    const utils = api.useUtils();
+    const ended = ENDED[collab.status];
+    useEffect(() => {
+        if (ended) void utils.collab.listMine.invalidate();
+    }, [ended, utils]);
+
+    if (ended) {
+        return (
+            <Centered>
+                <p>{ended}</p>
+                <Button asChild variant="outline">
+                    <Link href="/rooms">Your rooms</Link>
+                </Button>
+            </Centered>
+        );
+    }
+
+    const editorPane = (
+        <EditorPane
+            toolbar={
+                <>
+                    <div className="flex items-center gap-3">
+                        <h1 className="max-w-48 truncate text-sm font-semibold">
+                            {room.name}
+                        </h1>
+                        <span className="text-border">|</span>
+                        <LanguageSelect
+                            editor={codeEditor}
+                            lockedReason={
+                                can.changeLanguage
+                                    ? undefined
+                                    : "Only the host can change the language"
+                            }
+                        />
+                    </div>
+                    <RoomPresence
+                        members={room.members}
+                        peers={collab.peers}
+                        host={collab.host}
+                        status={collab.status}
+                    />
+                    {can.invite && <InviteButton roomId={room.id} />}
+                    <EditorOptionsMenu editor={codeEditor} />
+                    {can.resetCode && <ResetCodeButton editor={codeEditor} />}
+                </>
+            }
+            editor={<CodeEditor editor={codeEditor} />}
+            io={
+                <IOPanel
+                    io={io}
+                    inputLabel="Input"
+                    showResetInput={!!problem}
+                />
+            }
+            outputVersion={io.outputVersion}
+            footer={
+                <>
+                    {can.run && <RunButton onRun={run} isRunning={isRunning} />}
+                    <p className="text-muted-foreground text-xs">
+                        Code is shared with the room; your test input stays on
+                        your device
+                    </p>
+                </>
+            }
+        />
+    );
+
+    return (
+        <div className="flex h-dvh w-full flex-col pt-16 md:pt-[10vh]">
+            {problem ? (
+                <ProblemWorkspace
+                    sidebar={
+                        <ProblemSidebar
+                            tabs={[
+                                {
+                                    value: "problem-statement",
+                                    label: "Description",
+                                    className: "prose max-w-none",
+                                    content: (
+                                        <ProblemStatement problem={problem} />
+                                    ),
+                                },
+                            ]}
+                        />
+                    }
+                >
+                    {editorPane}
+                </ProblemWorkspace>
+            ) : (
+                editorPane
+            )}
+        </div>
+    );
+}
