@@ -15,6 +15,33 @@ function int(name: string, fallback: number): number {
     return value;
 }
 
+/**
+ * Reads WEBSITE_URL. A value that isn't an http(s) URL, such as a bare
+ * hostname or one wrapped in quotes, turns rooms off with a reason to log
+ * rather than failing every room load later.
+ */
+export function websiteUrl(raw: string | undefined): {
+    url?: string;
+    problem?: string;
+} {
+    const value = raw?.trim();
+    if (!value) return {};
+    let parsed: URL;
+    try {
+        parsed = new URL(value);
+    } catch {
+        return {
+            problem: `WEBSITE_URL must be a full URL like https://uil.example.com, got ${JSON.stringify(raw)}`,
+        };
+    }
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+        return {
+            problem: `WEBSITE_URL must start with https://, got ${JSON.stringify(raw)}`,
+        };
+    }
+    return { url: `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}` };
+}
+
 export type Config = ReturnType<typeof loadConfig>;
 
 export function loadConfig() {
@@ -45,7 +72,7 @@ export function loadConfig() {
          * The website, for collaborative rooms' callbacks (e.g.
          * https://uil.example.com). Unset turns collaborative rooms off.
          */
-        websiteUrl: process.env.WEBSITE_URL || undefined,
+        website: websiteUrl(process.env.WEBSITE_URL),
         collab: {
             limits: {
                 maxRooms: int("MAX_ROOMS", 100),
