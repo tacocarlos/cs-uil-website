@@ -1,0 +1,1 @@
+ALTER TABLE "uil_collab_room" ADD COLUMN "joinCode" text;
