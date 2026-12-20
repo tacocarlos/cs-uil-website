@@ -17,6 +17,8 @@ import {
     judge0ResultSchema,
     runOnJudge0,
 } from "~/lib/problems/execute/judge0";
+import { ensureAllowed, permissionsIn, requireMember } from "~/server/collab";
+import { cacheRun, cachedRun, runCacheKey } from "~/server/run-cache";
 
 function diffStrings(a: string, b: string): string {
     const changes: Array<{
@@ -41,7 +43,8 @@ export const executeRouter = createTRPCRouter({
 
     // Signed-in only: runs cost Judge0 capacity. Practice pages pass
     // `problemId` so the problem shows as started; the sandbox and contests
-    // don't.
+    // don't. Rooms pass `roomId`: the room's rules decide who may run, and
+    // whether identical runs share a result for a couple of minutes.
     runCode: protectedProcedure
         .input(
             z.object({
@@ -49,21 +52,51 @@ export const executeRouter = createTRPCRouter({
                 input: z.string(),
                 languageId: z.string(),
                 problemId: z.number().optional(),
+                roomId: z.string().min(1).optional(),
             }),
         )
-        .output(judge0ResultSchema)
+        .output(
+            judge0ResultSchema.extend({
+                /** A teammate's identical run, shared from the run cache. */
+                cached: z.boolean().optional(),
+            }),
+        )
         .mutation(async ({ ctx, input }) => {
-            if (input.problemId !== undefined) {
+            let problemId = input.problemId;
+            let cacheKey: string | undefined;
+            if (input.roomId !== undefined) {
+                const room = await requireMember(input.roomId, ctx.user.id);
+                ensureAllowed(
+                    permissionsIn(room, ctx.user.id).run,
+                    "Only the host can run code in this room.",
+                );
+                problemId = room.problemId ?? undefined;
+                if (room.rules.shareRuns) {
+                    cacheKey = runCacheKey({ ...input, roomId: room.id });
+                }
+            }
+
+            if (problemId !== undefined) {
                 // Recorded before running, so code that fails still counts.
                 await db
                     .insert(problemRun)
-                    .values({ userId: ctx.user.id, problemId: input.problemId })
+                    .values({ userId: ctx.user.id, problemId })
                     .onConflictDoUpdate({
                         target: [problemRun.userId, problemRun.problemId],
                         set: { lastRunAt: new Date() },
                     });
             }
-            return runOnJudge0(input.code, input.languageId, input.input);
+            if (cacheKey !== undefined) {
+                const hit = await cachedRun(cacheKey);
+                if (hit) return { ...hit, cached: true };
+            }
+            const result = await runOnJudge0(
+                input.code,
+                input.languageId,
+                input.input,
+            );
+            if (cacheKey !== undefined) await cacheRun(cacheKey, result);
+            return result;
         }),
 
     submitCode: protectedProcedure

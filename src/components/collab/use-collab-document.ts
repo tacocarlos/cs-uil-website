@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { editor } from "monaco-editor";
 import { TRPCClientError } from "@trpc/client";
 import * as Y from "yjs";
@@ -9,6 +9,11 @@ import { DEFAULT_LANGUAGE_ID } from "~/components/problem-workspace/languages";
 import type { EditorDocument } from "~/components/problem-workspace/editor-document";
 import { createCollabCode, type CollabCode } from "./collab-code";
 import { cursorStyles, hostFrom, peersFrom, type Peer } from "./presence";
+import {
+    announceSubmission,
+    watchSubmissions,
+    type SubmissionNotice,
+} from "./room-submissions";
 
 /**
  * - connecting / reconnecting: talking to the gateway (edits still work and
@@ -44,7 +49,7 @@ type Me = { userId: string; name: string };
  * offline edits merge when the connection comes back.
  *
  * Plugs into `useEditorCore` like the local document. Also returns who's
- * here and who has host control.
+ * here, who has host control, and the room's submission notices.
  */
 export function useCollabDocument(
     roomId: string,
@@ -57,6 +62,7 @@ export function useCollabDocument(
     const [peers, setPeers] = useState<Peer[]>([]);
     const [host, setHost] = useState<string | undefined>();
     const [loaded, setLoaded] = useState(false);
+    const [submissions, setSubmissions] = useState<SubmissionNotice[]>([]);
 
     const { mutateAsync: getConnection } =
         api.collab.getConnection.useMutation();
@@ -65,6 +71,7 @@ export function useCollabDocument(
 
     const codeRef = useRef<CollabCode | null>(null);
     const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
+    const docRef = useRef<Y.Doc | null>(null);
 
     useEffect(() => {
         let cancelled = false;
@@ -72,6 +79,8 @@ export function useCollabDocument(
         let attempt = 0;
         let synced = false;
         const doc = new Y.Doc();
+        docRef.current = doc;
+        const stopWatching = watchSubmissions(doc, setSubmissions);
         const cursors = document.createElement("style");
         document.head.append(cursors);
         const cleanups: (() => void)[] = [];
@@ -229,6 +238,9 @@ export function useCollabDocument(
         return () => {
             cancelled = true;
             clearTimeout(retryTimer);
+            stopWatching();
+            docRef.current = null;
+            setSubmissions([]);
             for (const cleanup of cleanups.reverse()) cleanup();
             doc.destroy();
             cursors.remove();
@@ -255,5 +267,18 @@ export function useCollabDocument(
         [languageId, loaded, status],
     );
 
-    return { document: editorDocument, status, peers, host, isHost };
+    /** Tells everyone in the room about a submission (by id). */
+    const announce = useCallback((id: string) => {
+        if (docRef.current) announceSubmission(docRef.current, id);
+    }, []);
+
+    return {
+        document: editorDocument,
+        status,
+        peers,
+        host,
+        isHost,
+        submissions,
+        announceSubmission: announce,
+    };
 }

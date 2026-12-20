@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { RULESETS, type RoomRules } from "~/lib/collab/rulesets";
 import createTable, { cascadeFk } from "./createTable";
 import { user } from "./auth";
+import type { Judge0Result } from "~/lib/problems/execute/judge0-result";
 
 /** Raw bytes (Postgres `bytea`), for encoded Yjs documents. */
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
@@ -104,3 +105,55 @@ export const collabInvite = createTable(
 );
 
 export type CollabInvite = typeof collabInvite.$inferSelect;
+
+/**
+ * One submission made in a room (by the host, under the usual rules): the
+ * verdict every member is shown. Each credited member also gets an ordinary
+ * `submission` row pointing here, so progress and leaderboards are unchanged.
+ */
+export const collabSubmission = createTable(
+    "collab_submission",
+    (d) => ({
+        id: d.text().primaryKey().$defaultFn(randomUUID),
+        roomId: d.text().notNull(),
+        problemId: d.integer().notNull(),
+        submittedById: d.text().notNull(),
+        languageId: d.text().notNull(),
+        accepted: d.boolean().notNull(),
+        /** Judge0's status, e.g. { id: 3, description: "Accepted" }. */
+        status: d
+            .jsonb()
+            .$type<{ id: number; description: string }>()
+            .notNull(),
+        compileOutput: d.text(),
+        createdAt: d.timestamp().notNull().defaultNow(),
+    }),
+    (t) => [
+        index("collab_submission_room_idx").on(t.roomId, t.createdAt),
+        cascadeFk("collab_submission_room_id_fk", t.roomId, collabRoom.id),
+        cascadeFk(
+            "collab_submission_submitted_by_fk",
+            t.submittedById,
+            user.id,
+        ),
+    ],
+);
+
+export type CollabSubmission = typeof collabSubmission.$inferSelect;
+
+/**
+ * Results of recent runs in rooms that share runs, so a teammate running the
+ * same code on the same input gets the result without another trip to the
+ * judge. Entries last two minutes. Created UNLOGGED (see the migration):
+ * losing it in a crash costs nothing.
+ */
+export const runCache = createTable(
+    "run_cache",
+    (d) => ({
+        /** sha256 of the room, language, code and input (run-cache.ts). */
+        key: d.text().primaryKey(),
+        result: d.jsonb().$type<Judge0Result>().notNull(),
+        expiresAt: d.timestamp().notNull(),
+    }),
+    (t) => [index("run_cache_expires_at_idx").on(t.expiresAt)],
+);

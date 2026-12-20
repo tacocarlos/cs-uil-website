@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { toast } from "sonner";
 import { Button } from "~/components/ui/button";
 import { CodeEditor } from "~/components/problem-workspace/code-editor";
 import {
     LanguageSelect,
     ResetCodeButton,
     RunButton,
+    SubmitButton,
 } from "~/components/problem-workspace/editor-controls";
 import { EditorOptionsMenu } from "~/components/problem-workspace/editor-options-menu";
 import { IOPanel } from "~/components/problem-workspace/io-panel";
@@ -25,12 +27,17 @@ import {
     type CollabStatus,
     useCollabDocument,
 } from "~/components/collab/use-collab-document";
+import {
+    describeSubmission,
+    freshNotices,
+} from "~/components/collab/room-submissions";
 import { permissions } from "~/lib/collab/rulesets";
 import type { Problem } from "~/server/db/schema/types";
 import { api, type RouterOutputs } from "~/trpc/react";
 import { Centered } from "./room-page";
 
 type Room = RouterOutputs["collab"]["get"];
+type RoomSubmission = RouterOutputs["collab"]["getSubmission"];
 
 /** Why the room closed this connection, for good. */
 const ENDED: Partial<Record<CollabStatus, string>> = {
@@ -61,11 +68,58 @@ export default function RoomWorkspace({
         problem ? undefined : { lspOnly: true },
     );
     const io = useTestIO(`room-${room.id}`, problem?.defaultInputFile ?? "");
-    const { run, isRunning } = useRunCode(codeEditor, io, problem?.id);
+    const { run, isRunning } = useRunCode(codeEditor, io, {
+        problemId: problem?.id,
+        roomId: room.id,
+    });
     // From live host control, not the possibly stale database copy.
     const can = permissions(room.rules, collab.isHost);
 
     const utils = api.useUtils();
+
+    const submitMutation = api.collab.submit.useMutation({
+        // Everyone (this browser included) sees the result through the notice.
+        onSuccess: (data) => collab.announceSubmission(data.id),
+        onError: (error) => toast.error(error.message),
+    });
+    function submit() {
+        const code = codeEditor.getCode();
+        if (code === null) return;
+        toast("Submitting for the room...");
+        submitMutation.mutate({
+            roomId: room.id,
+            code,
+            languageId: codeEditor.language.id,
+        });
+    }
+
+    // Shows each new room submission in this member's output tab.
+    const showSubmission = (s: RoomSubmission) => {
+        io.showOutput({
+            stdout: describeSubmission(s),
+            stderr: s.compileOutput,
+        });
+        toast(
+            s.accepted ? "Room submission accepted" : "Room submission denied",
+        );
+        // It may count for this member, too.
+        void utils.submission.invalidate();
+    };
+    const showSubmissionRef = useRef(showSubmission);
+    showSubmissionRef.current = showSubmission;
+    const seenSubmissions = useRef(new Set<string>());
+    useEffect(() => {
+        for (const notice of freshNotices(
+            collab.submissions,
+            seenSubmissions.current,
+        )) {
+            utils.collab.getSubmission
+                .fetch({ roomId: room.id, submissionId: notice.id })
+                .then((s) => showSubmissionRef.current(s))
+                .catch(() => undefined); // not a real submission in this room
+        }
+    }, [collab.submissions, room.id, utils]);
+
     const ended = ENDED[collab.status];
     useEffect(() => {
         if (ended) void utils.collab.listMine.invalidate();
@@ -123,9 +177,17 @@ export default function RoomWorkspace({
             footer={
                 <>
                     {can.run && <RunButton onRun={run} isRunning={isRunning} />}
+                    {problem && can.submit && (
+                        <SubmitButton
+                            onSubmit={submit}
+                            isSubmitting={submitMutation.isPending}
+                        />
+                    )}
                     <p className="text-muted-foreground text-xs">
-                        Code is shared with the room; your test input stays on
-                        your device
+                        {problem && !can.submit
+                            ? "The host submits for everyone connected. "
+                            : ""}
+                        Your test input stays on your device
                     </p>
                 </>
             }

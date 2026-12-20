@@ -16,6 +16,7 @@ import { signGatewayToken } from "~/lib/lsp/token";
 import { getProblemById } from "~/lib/api/lunaghs";
 import { sendAlert } from "~/server/alerts";
 import { kickFromRoom } from "~/server/collab-gateway";
+import { getRoomSubmission, submitInRoom } from "~/server/collab-submit";
 import {
     ensureAllowed,
     hideInviteAlerts,
@@ -585,6 +586,59 @@ export const collabRouter = createTRPCRouter({
      * Null when the gateway isn't configured. A mutation because every call
      * mints a new short-lived token.
      */
+    /**
+     * Judges the room's shared code for its problem, once, and records it
+     * for everyone it counts for (connected members, under most rules).
+     */
+    submit: protectedProcedure
+        .input(
+            roomInput.extend({
+                code: z.string(),
+                languageId: z.string().min(1),
+            }),
+        )
+        .mutation(async ({ ctx, input }) => {
+            const room = await requireMember(input.roomId, ctx.user.id);
+            const { problemId } = room;
+            if (problemId === null) {
+                throw new TRPCError({
+                    code: "BAD_REQUEST",
+                    message: "Sandbox rooms have no problem to submit.",
+                });
+            }
+            ensureAllowed(
+                permissionsIn(room, ctx.user.id).submit,
+                "Only the host can submit in this room.",
+            );
+            return submitInRoom(
+                { ...room, problemId },
+                ctx.user.id,
+                input.code,
+                input.languageId,
+            );
+        }),
+
+    /**
+     * A submission made in the room, which members fetch when its id shows
+     * up in the shared document (so nobody can fake one by editing it).
+     */
+    getSubmission: protectedProcedure
+        .input(roomInput.extend({ submissionId: z.string().min(1) }))
+        .query(async ({ ctx, input }) => {
+            await requireMember(input.roomId, ctx.user.id);
+            const found = await getRoomSubmission(
+                input.roomId,
+                input.submissionId,
+            );
+            if (!found) {
+                throw new TRPCError({
+                    code: "NOT_FOUND",
+                    message: "No such submission in this room.",
+                });
+            }
+            return found;
+        }),
+
     getConnection: protectedProcedure
         .input(roomInput)
         .mutation(async ({ ctx, input }) => {
