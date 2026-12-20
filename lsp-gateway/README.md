@@ -74,7 +74,7 @@ Generate a secret with `openssl rand -base64 48`.
 | clangd                     | C, C++                 | ~50 MB  |
 
 jdtls's heap is capped at 512 MB. Set `MAX_SESSIONS` and the container memory limit together. The image is about
-3.6 GB, mostly the .NET SDK, the Rust toolchain and the JDK.
+3.5 GB, mostly the .NET SDK, the Rust toolchain and the JDK.
 
 ## Security model
 
