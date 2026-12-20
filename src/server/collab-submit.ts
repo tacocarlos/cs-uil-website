@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "~/server/db";
 import { user } from "~/server/db/schema/auth";
 import {
@@ -156,12 +156,14 @@ export async function submitInRoom(
 }
 
 /**
- * A room submission's verdict, for every member's I/O panel: who
- * submitted, the result, and who it counted for. No program output (it
- * could echo the hidden input).
+ * A room's submissions (newest first), with who submitted, the verdict, and
+ * who each counted for. No program output (it could echo the hidden input).
  */
-export async function getRoomSubmission(roomId: string, id: string) {
-    const [row] = await db
+export async function listRoomSubmissions(
+    roomId: string,
+    { id, limit = 50 }: { id?: string; limit?: number } = {},
+) {
+    const rows = await db
         .select({
             id: collabSubmission.id,
             submittedById: collabSubmission.submittedById,
@@ -176,18 +178,39 @@ export async function getRoomSubmission(roomId: string, id: string) {
         .innerJoin(user, eq(collabSubmission.submittedById, user.id))
         .where(
             and(
-                eq(collabSubmission.id, id),
                 eq(collabSubmission.roomId, roomId),
+                id === undefined ? undefined : eq(collabSubmission.id, id),
             ),
         )
-        .limit(1);
-    if (!row) return null;
+        .orderBy(desc(collabSubmission.createdAt))
+        .limit(limit);
+    if (rows.length === 0) return [];
 
     const credited = await db
-        .select({ userId: user.id, name: user.name })
+        .select({
+            submissionId: submission.collabSubmissionId,
+            userId: user.id,
+            name: user.name,
+        })
         .from(submission)
         .innerJoin(user, eq(submission.userId, user.id))
-        .where(eq(submission.collabSubmissionId, row.id))
+        .where(
+            inArray(
+                submission.collabSubmissionId,
+                rows.map((r) => r.id),
+            ),
+        )
         .orderBy(user.name);
-    return { ...row, credited };
+    return rows.map((row) => ({
+        ...row,
+        credited: credited
+            .filter((c) => c.submissionId === row.id)
+            .map(({ userId, name }) => ({ userId, name })),
+    }));
+}
+
+/** One of a room's submissions, or null if it isn't one of them. */
+export async function getRoomSubmission(roomId: string, id: string) {
+    const [found] = await listRoomSubmissions(roomId, { id, limit: 1 });
+    return found ?? null;
 }

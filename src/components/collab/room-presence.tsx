@@ -1,19 +1,44 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { Crown, UserPlus } from "lucide-react";
 import { toast } from "sonner";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertDialogTrigger,
+} from "~/components/ui/alert-dialog";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import {
-    Popover,
-    PopoverContent,
-    PopoverTrigger,
-} from "~/components/ui/popover";
+    Sheet,
+    SheetContent,
+    SheetDescription,
+    SheetHeader,
+    SheetTitle,
+    SheetTrigger,
+} from "~/components/ui/sheet";
+import {
+    RULE_CHOICES,
+    RULE_SWITCHES,
+    RULESET_LABELS,
+    type ChoiceRule,
+    type RoomPermissions,
+    type SwitchRule,
+} from "~/lib/collab/rulesets";
 import { cn } from "~/lib/utils";
-import { api } from "~/trpc/react";
+import { api, type RouterOutputs } from "~/trpc/react";
 import type { CollabStatus } from "./use-collab-document";
 import { colorFor, type Peer } from "./presence";
+
+type Room = RouterOutputs["collab"]["get"];
 
 const STATUS_LABELS: Partial<Record<CollabStatus, string>> = {
     connecting: "Connecting…",
@@ -22,19 +47,25 @@ const STATUS_LABELS: Partial<Record<CollabStatus, string>> = {
 };
 
 /**
- * The room's members: coloured (matching their cursor) when connected,
- * grey when not, with a crown on whoever has host control.
+ * The room's members, coloured (matching their cursor) when connected and
+ * grey when not, with a crown on whoever has host control. Opens the
+ * members panel.
  */
 export function RoomPresence({
-    members,
+    room,
+    me,
     peers,
     host,
     status,
+    can,
 }: {
-    members: { userId: string; name: string }[];
+    room: Room;
+    me: string;
     peers: Peer[];
     host: string | undefined;
     status: CollabStatus;
+    /** From live host control. */
+    can: RoomPermissions;
 }) {
     const online = new Set(peers.map((p) => p.userId));
     const label = STATUS_LABELS[status];
@@ -43,89 +74,403 @@ export function RoomPresence({
             {label && (
                 <span className="text-muted-foreground text-xs">{label}</span>
             )}
-            <ul className="flex items-center -space-x-1.5" aria-label="Members">
-                {members.map((member) => {
-                    const here = online.has(member.userId);
-                    return (
-                        <li
-                            key={member.userId}
-                            title={`${member.name}${member.userId === host ? " (host)" : ""}${here ? "" : " (away)"}`}
-                            className={cn(
-                                "border-background relative flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs font-semibold text-white",
-                                !here && "opacity-40",
-                            )}
-                            style={{
-                                backgroundColor: here
-                                    ? colorFor(member.userId)
-                                    : "#888",
-                            }}
+            <Sheet>
+                <SheetTrigger asChild>
+                    <button
+                        type="button"
+                        className="hover:bg-accent flex items-center gap-2 rounded-md px-1.5 py-1"
+                        title="Members and rules"
+                    >
+                        <ul
+                            className="flex items-center -space-x-1.5"
+                            aria-label="Members"
                         >
-                            {member.name.slice(0, 1).toUpperCase()}
-                            {member.userId === host && (
-                                <Crown
-                                    className="absolute -top-2.5 h-3.5 w-3.5 text-amber-500"
-                                    aria-label="Host"
-                                />
-                            )}
-                        </li>
-                    );
-                })}
-            </ul>
+                            {room.members.map((member) => (
+                                <li key={member.userId}>
+                                    <Avatar
+                                        member={member}
+                                        here={online.has(member.userId)}
+                                        isHost={member.userId === host}
+                                    />
+                                </li>
+                            ))}
+                        </ul>
+                        {can.invite && (
+                            <UserPlus className="text-muted-foreground h-4 w-4" />
+                        )}
+                    </button>
+                </SheetTrigger>
+                <SheetContent className="flex flex-col gap-0 overflow-y-auto">
+                    <SheetHeader>
+                        <SheetTitle>{room.name}</SheetTitle>
+                        <SheetDescription>
+                            {RULESET_LABELS[room.ruleset]} room ·{" "}
+                            {room.members.length} of{" "}
+                            {room.rules.maxParticipants} people
+                        </SheetDescription>
+                    </SheetHeader>
+                    <MembersPanel
+                        room={room}
+                        me={me}
+                        online={online}
+                        host={host}
+                        can={can}
+                    />
+                </SheetContent>
+            </Sheet>
         </div>
     );
 }
 
+function Avatar({
+    member,
+    here,
+    isHost,
+}: {
+    member: { userId: string; name: string };
+    here: boolean;
+    isHost: boolean;
+}) {
+    return (
+        <span
+            title={`${member.name}${isHost ? " (host)" : ""}${here ? "" : " (away)"}`}
+            className={cn(
+                "border-background relative flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs font-semibold text-white",
+                !here && "opacity-40",
+            )}
+            style={{ backgroundColor: here ? colorFor(member.userId) : "#888" }}
+        >
+            {member.name.slice(0, 1).toUpperCase()}
+            {isHost && (
+                <Crown
+                    className="absolute -top-2.5 h-3.5 w-3.5 text-amber-500"
+                    aria-label="Host"
+                />
+            )}
+        </span>
+    );
+}
+
+function MembersPanel({
+    room,
+    me,
+    online,
+    host,
+    can,
+}: {
+    room: Room;
+    me: string;
+    online: Set<string>;
+    host: string | undefined;
+    can: RoomPermissions;
+}) {
+    const utils = api.useUtils();
+    const refresh = () => utils.collab.get.invalidate({ roomId: room.id });
+    const onError = (error: { message: string }) => toast.error(error.message);
+    const remove = api.collab.removeMember.useMutation({
+        onSuccess: refresh,
+        onError,
+    });
+    const revoke = api.collab.revokeInvite.useMutation({
+        onSuccess: refresh,
+        onError,
+    });
+    const restore = api.collab.restoreInvite.useMutation({
+        onSuccess: refresh,
+        onError,
+    });
+    const busy = remove.isPending || revoke.isPending || restore.isPending;
+    const pending = room.invites.filter((i) => i.status === "pending");
+    const revoked = room.invites.filter((i) => i.status === "revoked");
+
+    return (
+        <div className="flex flex-col gap-6 px-4 pb-6">
+            {can.invite && <InviteForm roomId={room.id} />}
+
+            <Section title="Members">
+                {room.members.map((member) => {
+                    const notes = [
+                        member.userId === me && "you",
+                        member.userId === room.hostId && "started the room",
+                        member.userId === host && "host",
+                        !online.has(member.userId) && "away",
+                    ].filter(Boolean);
+                    return (
+                        <Row
+                            key={member.userId}
+                            start={
+                                <Avatar
+                                    member={member}
+                                    here={online.has(member.userId)}
+                                    isHost={member.userId === host}
+                                />
+                            }
+                            name={member.name}
+                            note={notes.join(" · ")}
+                        >
+                            {can.manageMembers &&
+                                member.userId !== me &&
+                                member.userId !== room.hostId && (
+                                    <Confirm
+                                        title={`Remove ${member.name}?`}
+                                        description="They'll be disconnected and lose access to the room and its code. You can undo this from the invites below."
+                                        action="Remove"
+                                        onConfirm={() =>
+                                            remove.mutate({
+                                                roomId: room.id,
+                                                userId: member.userId,
+                                            })
+                                        }
+                                    >
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            disabled={busy}
+                                        >
+                                            Remove
+                                        </Button>
+                                    </Confirm>
+                                )}
+                        </Row>
+                    );
+                })}
+            </Section>
+
+            {can.manageMembers && pending.length > 0 && (
+                <Section title="Invited">
+                    {pending.map((invite) => (
+                        <Row
+                            key={invite.userId}
+                            name={invite.name}
+                            note="hasn't answered yet"
+                        >
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={busy}
+                                onClick={() =>
+                                    revoke.mutate({
+                                        roomId: room.id,
+                                        userId: invite.userId,
+                                    })
+                                }
+                            >
+                                Revoke
+                            </Button>
+                        </Row>
+                    ))}
+                </Section>
+            )}
+
+            {can.manageMembers && revoked.length > 0 && (
+                <Section title="Revoked or removed">
+                    {revoked.map((invite) => (
+                        <Row
+                            key={invite.userId}
+                            name={invite.name}
+                            note="can't join"
+                        >
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={busy}
+                                title="Invite them again"
+                                onClick={() =>
+                                    restore.mutate({
+                                        roomId: room.id,
+                                        userId: invite.userId,
+                                    })
+                                }
+                            >
+                                Undo
+                            </Button>
+                        </Row>
+                    ))}
+                </Section>
+            )}
+
+            <Section title="Rules">
+                <RulesSummary rules={room.rules} />
+            </Section>
+
+            <LeaveOrDelete room={room} me={me} />
+        </div>
+    );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+    return (
+        <section className="flex flex-col gap-2">
+            <h3 className="text-muted-foreground text-xs font-semibold uppercase">
+                {title}
+            </h3>
+            <ul className="flex flex-col gap-1">{children}</ul>
+        </section>
+    );
+}
+
+function Row({
+    start,
+    name,
+    note,
+    children,
+}: {
+    start?: ReactNode;
+    name: string;
+    note?: string;
+    children?: ReactNode;
+}) {
+    return (
+        <li className="flex min-h-9 items-center gap-3">
+            {start}
+            <div className="min-w-0 flex-1">
+                <p className="truncate text-sm">{name}</p>
+                {note && (
+                    <p className="text-muted-foreground text-xs">{note}</p>
+                )}
+            </div>
+            {children}
+        </li>
+    );
+}
+
+function RulesSummary({ rules }: { rules: Room["rules"] }) {
+    return (
+        <>
+            {(Object.keys(RULE_CHOICES) as ChoiceRule[]).map((rule) => {
+                const { label, options } = RULE_CHOICES[rule];
+                return (
+                    <li key={rule} className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">{label}</span>
+                        <span>
+                            {(options as Record<string, string>)[rules[rule]]}
+                        </span>
+                    </li>
+                );
+            })}
+            {(Object.keys(RULE_SWITCHES) as SwitchRule[]).map((rule) => (
+                <li key={rule} className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">
+                        {RULE_SWITCHES[rule]}
+                    </span>
+                    <span>{rules[rule] ? "On" : "Off"}</span>
+                </li>
+            ))}
+        </>
+    );
+}
+
+/** Leave the room, or delete it for everyone if you started it. */
+function LeaveOrDelete({ room, me }: { room: Room; me: string }) {
+    const router = useRouter();
+    const utils = api.useUtils();
+    const done = async () => {
+        await utils.collab.listMine.invalidate();
+        router.push("/rooms");
+    };
+    const onError = (error: { message: string }) => toast.error(error.message);
+    const leave = api.collab.leave.useMutation({ onSuccess: done, onError });
+    const remove = api.collab.delete.useMutation({ onSuccess: done, onError });
+    const isCreator = room.hostId === me;
+
+    return isCreator ? (
+        <Confirm
+            title="Delete this room?"
+            description="Everyone is disconnected, and the room and its code are deleted. Submissions already made still count."
+            action="Delete room"
+            onConfirm={() => remove.mutate({ roomId: room.id })}
+        >
+            <Button variant="destructive" disabled={remove.isPending}>
+                Delete room
+            </Button>
+        </Confirm>
+    ) : (
+        <Confirm
+            title="Leave this room?"
+            description="You'll need a new invite to come back."
+            action="Leave"
+            onConfirm={() => leave.mutate({ roomId: room.id })}
+        >
+            <Button variant="outline" disabled={leave.isPending}>
+                Leave room
+            </Button>
+        </Confirm>
+    );
+}
+
+function Confirm({
+    title,
+    description,
+    action,
+    onConfirm,
+    children,
+}: {
+    title: string;
+    description: string;
+    action: string;
+    onConfirm: () => void;
+    children: ReactNode;
+}) {
+    return (
+        <AlertDialog>
+            <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>{title}</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        {description}
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction onClick={onConfirm}>
+                        {action}
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
+    );
+}
+
 /** Invites someone to the room by their exact username or email. */
-export function InviteButton({ roomId }: { roomId: string }) {
-    const [open, setOpen] = useState(false);
+function InviteForm({ roomId }: { roomId: string }) {
     const [identifier, setIdentifier] = useState("");
     const utils = api.useUtils();
     const invite = api.collab.invite.useMutation({
         onSuccess: async (result) => {
             toast(`Invited ${result.name}.`);
             setIdentifier("");
-            setOpen(false);
             await utils.collab.get.invalidate({ roomId });
         },
         onError: (error) => toast.error(error.message),
     });
 
     return (
-        <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger asChild>
-                <Button variant="outline" size="sm">
-                    <UserPlus className="h-4 w-4" />
-                    Invite
+        <form
+            className="flex flex-col gap-2"
+            onSubmit={(e) => {
+                e.preventDefault();
+                if (identifier.trim()) invite.mutate({ roomId, identifier });
+            }}
+        >
+            <label className="text-sm font-medium" htmlFor="invitee">
+                Invite by username or email
+            </label>
+            <div className="flex gap-2">
+                <Input
+                    id="invitee"
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
+                    placeholder="@username"
+                    autoComplete="off"
+                />
+                <Button type="submit" disabled={invite.isPending}>
+                    {invite.isPending ? "Inviting…" : "Invite"}
                 </Button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-72">
-                <form
-                    className="flex flex-col gap-2"
-                    onSubmit={(e) => {
-                        e.preventDefault();
-                        if (identifier.trim()) {
-                            invite.mutate({ roomId, identifier });
-                        }
-                    }}
-                >
-                    <label className="text-sm font-medium" htmlFor="invitee">
-                        Username or email
-                    </label>
-                    <Input
-                        id="invitee"
-                        value={identifier}
-                        onChange={(e) => setIdentifier(e.target.value)}
-                        placeholder="@username"
-                        autoComplete="off"
-                    />
-                    <Button type="submit" size="sm" disabled={invite.isPending}>
-                        {invite.isPending ? "Inviting…" : "Send invite"}
-                    </Button>
-                    <p className="text-muted-foreground text-xs">
-                        They&apos;ll get a notification with a link to join.
-                    </p>
-                </form>
-            </PopoverContent>
-        </Popover>
+            </div>
+            <p className="text-muted-foreground text-xs">
+                They&apos;ll get a notification with a link to join.
+            </p>
+        </form>
     );
 }

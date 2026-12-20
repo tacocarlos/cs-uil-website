@@ -34,6 +34,8 @@ export function useCodeEditor(
 export function useEditorCore(
     document: EditorDocument,
     languageOptions?: LanguageOptions,
+    /** Whether to offer code intelligence (a room's rules may turn it off). */
+    { lsp = true }: { lsp?: boolean } = {},
 ) {
     const { languages, isReady: languagesReady } =
         useLanguages(languageOptions);
@@ -51,6 +53,7 @@ export function useEditorCore(
         mounted?.editor ?? null,
         mounted?.monaco ?? null,
         language,
+        lsp,
     );
 
     const [options, setOptions] = useEditorOptions();

@@ -22,7 +22,8 @@ import ProblemStatement from "~/components/problem-workspace/problem-statement";
 import { useEditorCore } from "~/components/problem-workspace/use-code-editor";
 import { useRunCode } from "~/components/problem-workspace/use-run-code";
 import { useTestIO } from "~/components/problem-workspace/use-test-io";
-import { InviteButton, RoomPresence } from "~/components/collab/room-presence";
+import { RoomPresence } from "~/components/collab/room-presence";
+import { RoomSubmissions } from "~/components/collab/room-submissions-list";
 import {
     type CollabStatus,
     useCollabDocument,
@@ -66,6 +67,7 @@ export default function RoomWorkspace({
     const codeEditor = useEditorCore(
         collab.document,
         problem ? undefined : { lspOnly: true },
+        { lsp: room.rules.codeIntelligence },
     );
     const io = useTestIO(`room-${room.id}`, problem?.defaultInputFile ?? "");
     const { run, isRunning } = useRunCode(codeEditor, io, {
@@ -118,7 +120,18 @@ export default function RoomWorkspace({
                 .then((s) => showSubmissionRef.current(s))
                 .catch(() => undefined); // not a real submission in this room
         }
+        // The Submissions tab, too.
+        if (collab.submissions.length > 0) {
+            void utils.collab.listSubmissions.invalidate({ roomId: room.id });
+        }
     }, [collab.submissions, room.id, utils]);
+
+    // Someone new is here (they just accepted an invite): show them.
+    const known = new Set(room.members.map((m) => m.userId));
+    const newcomer = collab.peers.some((p) => !known.has(p.userId));
+    useEffect(() => {
+        if (newcomer) void utils.collab.get.invalidate({ roomId: room.id });
+    }, [newcomer, room.id, utils]);
 
     const ended = ENDED[collab.status];
     useEffect(() => {
@@ -155,12 +168,13 @@ export default function RoomWorkspace({
                         />
                     </div>
                     <RoomPresence
-                        members={room.members}
+                        room={room}
+                        me={me.userId}
                         peers={collab.peers}
                         host={collab.host}
                         status={collab.status}
+                        can={can}
                     />
-                    {can.invite && <InviteButton roomId={room.id} />}
                     <EditorOptionsMenu editor={codeEditor} />
                     {can.resetCode && <ResetCodeButton editor={codeEditor} />}
                 </>
@@ -207,6 +221,13 @@ export default function RoomWorkspace({
                                     className: "prose max-w-none",
                                     content: (
                                         <ProblemStatement problem={problem} />
+                                    ),
+                                },
+                                {
+                                    value: "room-submissions",
+                                    label: "Submissions",
+                                    content: (
+                                        <RoomSubmissions roomId={room.id} />
                                     ),
                                 },
                             ]}

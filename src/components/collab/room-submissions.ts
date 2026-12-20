@@ -48,21 +48,27 @@ export function freshNotices(
     return fresh;
 }
 
+type SubmissionSummary = Pick<
+    RouterOutputs["collab"]["getSubmission"],
+    "accepted" | "status" | "credited" | "submittedBy"
+>;
+
+/** "Accepted", "Wrong answer", or what went wrong (e.g. "Compilation Error"). */
+export function verdictOf(s: Pick<SubmissionSummary, "accepted" | "status">) {
+    if (s.accepted) return "Accepted";
+    // It ran, but the output didn't match.
+    if (s.status.id === JUDGE0_STATUS.ACCEPTED) return "Wrong answer";
+    return s.status.description;
+}
+
+/** Who a submission counted for, as a sentence. */
+export function countedFor(s: Pick<SubmissionSummary, "credited">) {
+    return s.credited.length > 0
+        ? `Counted for: ${s.credited.map((c) => c.name).join(", ")}`
+        : "Not counted for anyone: everyone here had already solved it.";
+}
+
 /** A room submission's verdict, as shown in each member's output tab. */
-export function describeSubmission(
-    s: Pick<
-        RouterOutputs["collab"]["getSubmission"],
-        "accepted" | "status" | "credited" | "submittedBy"
-    >,
-): string {
-    const verdict = s.accepted
-        ? "Accepted"
-        : s.status.id === JUDGE0_STATUS.ACCEPTED
-          ? "Wrong answer" // it ran, but the output didn't match
-          : s.status.description;
-    const counted =
-        s.credited.length > 0
-            ? `Counted for: ${s.credited.map((c) => c.name).join(", ")}`
-            : "Not counted for anyone: everyone here had already solved it.";
-    return `${s.submittedBy} submitted for the room: ${verdict}\n${counted}`;
+export function describeSubmission(s: SubmissionSummary): string {
+    return `${s.submittedBy} submitted for the room: ${verdictOf(s)}\n${countedFor(s)}`;
 }

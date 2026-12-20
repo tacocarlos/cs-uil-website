@@ -1,28 +1,21 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { Users } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "~/components/ui/button";
-import { api } from "~/trpc/react";
+import { StartRoomDialog } from "./start-room-dialog";
 
-/** Starts a Practice room for this problem and opens it. */
+/** Starts a room for this problem (after choosing its rules) and opens it. */
 export function StartRoomButton({ problemId }: { problemId: number }) {
-    const router = useRouter();
-    const create = api.collab.create.useMutation({
-        onSuccess: (room) => router.push(`/rooms/${room.id}`),
-        onError: (error) => toast.error(error.message),
-    });
     return (
-        <Button
-            variant="outline"
-            size="sm"
-            disabled={create.isPending}
-            onClick={() => create.mutate({ ruleset: "practice", problemId })}
-            title="Solve this problem together with teammates you invite"
-        >
-            <Users className="h-4 w-4" />
-            Start a room
-        </Button>
+        <StartRoomDialog problemId={problemId}>
+            <Button
+                variant="outline"
+                size="sm"
+                title="Solve this problem together with teammates you invite"
+            >
+                <Users className="h-4 w-4" />
+                Start a room
+            </Button>
+        </StartRoomDialog>
     );
 }
