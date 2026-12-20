@@ -12,6 +12,7 @@
     "db:seed": "bun dev-scripts/seed-dummy-data.ts",
     "db:studio": "drizzle-kit studio",
     "dev": "next dev --turbo",
+    "launch": "node dev-scripts/launch.mjs",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,mdx}\" --cache",
     "format:write": "prettier --write \"**/*.{ts,tsx,js,jsx,mdx}\" --cache",
     "lint": "eslint .",
