@@ -1,24 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { formatDistanceToNow } from "date-fns";
-import { toast } from "sonner";
 import { useSession } from "auth-client";
 import { Button } from "~/components/ui/button";
+import { StartRoomDialog } from "~/components/collab/start-room-dialog";
 import { RULESET_LABELS } from "~/lib/collab/rulesets";
 import { api } from "~/trpc/react";
 
 /** The signed-in user's collaborative rooms, and a way to start one. */
 export default function RoomsPage() {
-    const router = useRouter();
     const { data: session, isPending } = useSession();
     const rooms = api.collab.listMine.useQuery(undefined, {
         enabled: !!session,
-    });
-    const create = api.collab.create.useMutation({
-        onSuccess: (room) => router.push(`/rooms/${room.id}`),
-        onError: (error) => toast.error(error.message),
     });
 
     if (isPending) return null;
@@ -44,12 +38,9 @@ export default function RoomsPage() {
                         Write code together with teammates you invite.
                     </p>
                 </div>
-                <Button
-                    disabled={create.isPending}
-                    onClick={() => create.mutate({ ruleset: "practice" })}
-                >
-                    New sandbox room
-                </Button>
+                <StartRoomDialog>
+                    <Button>New sandbox room</Button>
+                </StartRoomDialog>
             </div>
 
             {rooms.isLoading ? (

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import {
     PRESETS,
+    RULE_CHOICES,
+    RULE_SWITCHES,
     customRulesSchema,
     permissions,
     roomRulesSchema,
@@ -74,5 +76,32 @@ describe("permissions", () => {
     test("host-only invites", () => {
         expect(permissions(PRESETS.contest, false).invite).toBe(false);
         expect(permissions(PRESETS.contest, true).invite).toBe(true);
+    });
+});
+
+describe("rule labels", () => {
+    test.each(Object.entries(RULE_CHOICES))(
+        "%s labels every option",
+        (rule, { options }) => {
+            const schema = roomRulesSchema.shape[
+                rule as keyof typeof RULE_CHOICES
+            ] as unknown as { options: string[] };
+            expect(Object.keys(options).sort()).toEqual(
+                [...schema.options].sort(),
+            );
+        },
+    );
+
+    test("every rule a host can edit has a label", () => {
+        const labelled = [
+            ...Object.keys(RULE_CHOICES),
+            ...Object.keys(RULE_SWITCHES),
+            "maxParticipants",
+        ];
+        // Fixed for custom rooms, or not used yet.
+        const unlabelled = ["join", "timeLimitMinutes"];
+        expect([...labelled, ...unlabelled].sort()).toEqual(
+            Object.keys(roomRulesSchema.shape).sort(),
+        );
     });
 });

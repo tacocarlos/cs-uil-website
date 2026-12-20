@@ -16,7 +16,11 @@ import { signGatewayToken } from "~/lib/lsp/token";
 import { getProblemById } from "~/lib/api/lunaghs";
 import { sendAlert } from "~/server/alerts";
 import { kickFromRoom } from "~/server/collab-gateway";
-import { getRoomSubmission, submitInRoom } from "~/server/collab-submit";
+import {
+    getRoomSubmission,
+    listRoomSubmissions,
+    submitInRoom,
+} from "~/server/collab-submit";
 import {
     ensureAllowed,
     hideInviteAlerts,
@@ -637,6 +641,14 @@ export const collabRouter = createTRPCRouter({
                 });
             }
             return found;
+        }),
+
+    /** The room's submissions, newest first. */
+    listSubmissions: protectedProcedure
+        .input(roomInput)
+        .query(async ({ ctx, input }) => {
+            await requireMember(input.roomId, ctx.user.id);
+            return listRoomSubmissions(input.roomId);
         }),
 
     getConnection: protectedProcedure

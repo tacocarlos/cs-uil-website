@@ -107,3 +107,48 @@ export function permissions(rules: RoomRules, isHost: boolean) {
 }
 
 export type RoomPermissions = ReturnType<typeof permissions>;
+
+/** Rules with a fixed set of choices, as the UI words them. */
+export const RULE_CHOICES = {
+    invite: {
+        label: "Who can invite",
+        options: { host: "The host", members: "Any member" },
+    },
+    submit: {
+        label: "Who can submit",
+        options: { host: "The host", anyone: "Any member" },
+    },
+    credit: {
+        label: "A submission counts for",
+        options: {
+            connected: "Everyone connected",
+            submitter: "Only the submitter",
+        },
+    },
+    run: {
+        label: "Who can run code",
+        options: { anyone: "Any member", host: "The host", none: "Nobody" },
+    },
+    changeLanguage: {
+        label: "Who can change the language",
+        options: { host: "The host", anyone: "Any member" },
+    },
+    resetCode: {
+        label: "Who can reset the code",
+        options: { host: "The host", anyone: "Any member", none: "Nobody" },
+    },
+} as const satisfies {
+    [K in keyof RoomRules]?: {
+        label: string;
+        options: Record<RoomRules[K] & string, string>;
+    };
+};
+
+/** On/off rules, as the UI words them. */
+export const RULE_SWITCHES = {
+    shareRuns: "Share identical runs between members",
+    codeIntelligence: "Autocomplete and error checking",
+} as const satisfies { [K in keyof RoomRules]?: string };
+
+export type ChoiceRule = keyof typeof RULE_CHOICES;
+export type SwitchRule = keyof typeof RULE_SWITCHES;

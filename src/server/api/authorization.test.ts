@@ -69,6 +69,7 @@ const ACCESS: Record<string, Access> = {
     "collab.invitation": "signed-in",
     "collab.submit": "signed-in",
     "collab.getSubmission": "signed-in",
+    "collab.listSubmissions": "signed-in",
     "collab.invite": "signed-in",
     "collab.respondToInvite": "signed-in",
     "collab.revokeInvite": "signed-in",

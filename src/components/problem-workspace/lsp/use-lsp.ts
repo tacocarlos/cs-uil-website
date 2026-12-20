@@ -46,6 +46,7 @@ export function useLsp(
     codeEditor: editor.IStandaloneCodeEditor | null,
     monaco: Monaco | null,
     language: LanguageConfig,
+    enabled = true,
 ): LspStatus {
     const [status, setStatus] = useState<LspStatus>("off");
     // Bumped to reconnect after an idle pause; re-runs the effect below.
@@ -69,7 +70,7 @@ export function useLsp(
     useEffect(() => {
         const family = languageFamily(language.name);
         const target = lspTargetFor(family);
-        if (!codeEditor || !monaco || !target) {
+        if (!enabled || !codeEditor || !monaco || !target) {
             setStatus("off");
             return;
         }
@@ -197,6 +198,7 @@ export function useLsp(
         language.name,
         language.monacoLang,
         resumeCount,
+        enabled,
     ]);
 
     return status;
