@@ -411,20 +411,42 @@ export class Room {
         log("collab host changed", { room: this.id, host: userId });
     }
 
+    private gone(): void {
+        if (this.failed || this.destroyed) return;
+        log("collab room deleted while open", { room: this.id });
+        // Nothing left to save it to.
+        clearTimeout(this.snapshotTimer);
+        this.snapshotTimer = undefined;
+        this.dirtySince = undefined;
+        this.closeAll(CLOSE_ROOM_GONE, "room deleted");
+    }
+
     private closeAll(code: number, reason: string): void {
         this.failed = true;
         this.pending = [];
         for (const peer of [...this.peers]) peer.connection.close(code, reason);
     }
 
-    private enqueue(label: string, call: () => Promise<void>): Promise<void> {
-        this.outbox = this.outbox.then(call).catch((error: unknown) => {
-            log("collab callback failed", {
-                room: this.id,
-                call: label,
-                error: String(error),
+    /**
+     * Queues a report to the website. A report answered "no such room"
+     * means the room was deleted (e.g. as inactive) with people still here:
+     * close it for them, as a delete's kick would have.
+     */
+    private enqueue(
+        label: string,
+        call: () => Promise<boolean>,
+    ): Promise<void> {
+        this.outbox = this.outbox
+            .then(async () => {
+                if ((await call()) === false) this.gone();
+            })
+            .catch((error: unknown) => {
+                log("collab callback failed", {
+                    room: this.id,
+                    call: label,
+                    error: String(error),
+                });
             });
-        });
         return this.outbox;
     }
 }

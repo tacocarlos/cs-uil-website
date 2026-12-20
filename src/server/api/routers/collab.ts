@@ -15,7 +15,9 @@ import { PRESETS, customRulesSchema } from "~/lib/collab/rulesets";
 import { signGatewayToken } from "~/lib/lsp/token";
 import { getProblemById } from "~/lib/api/lunaghs";
 import { sendAlert } from "~/server/alerts";
+import { after } from "next/server";
 import { kickFromRoom } from "~/server/collab-gateway";
+import { maybeDeleteInactiveRooms } from "~/server/collab-retention";
 import {
     getRoomSubmission,
     listRoomSubmissions,
@@ -125,6 +127,15 @@ export const collabRouter = createTRPCRouter({
                     });
                 }
                 name = problem.name;
+            }
+
+            // Old rooms are cleaned up daily, and now and then here too,
+            // once the response is sent.
+            try {
+                after(maybeDeleteInactiveRooms);
+            } catch {
+                // Called outside a request (scripts, tests).
+                void maybeDeleteInactiveRooms();
             }
 
             return db.transaction(async (tx) => {

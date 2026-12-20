@@ -14,6 +14,7 @@ import {
     watchSubmissions,
     type SubmissionNotice,
 } from "./room-submissions";
+import { forgetCopies, localCopyName, rememberOpened } from "./local-copies";
 
 /**
  * - connecting / reconnecting: talking to the gateway (edits still work and
@@ -98,8 +99,9 @@ export function useCollabDocument(
             ]);
             if (cancelled) return;
 
+            rememberOpened(roomId);
             const persistence = new IndexeddbPersistence(
-                `collab-room-${roomId}`,
+                localCopyName(roomId),
                 doc,
             );
             cleanups.push(() => void persistence.destroy());
@@ -161,7 +163,9 @@ export function useCollabDocument(
                 setStatus(final);
                 // Their copy goes too: they've lost access to the room.
                 if (final === "removed" || final === "deleted") {
-                    void persistence.clearData();
+                    void persistence
+                        .clearData()
+                        .then(() => forgetCopies([roomId]));
                 }
             };
 

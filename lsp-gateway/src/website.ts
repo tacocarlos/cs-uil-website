@@ -23,9 +23,10 @@ export type CollabEvent =
 export interface Website {
     /** The room's saved state, or null if it no longer exists. */
     load(roomId: string): Promise<RoomInfo | null>;
-    snapshot(roomId: string, state: Uint8Array): Promise<void>;
-    presence(roomId: string, userIds: string[]): Promise<void>;
-    host(roomId: string, userId: string): Promise<void>;
+    /** These resolve to false if the room no longer exists (deleted). */
+    snapshot(roomId: string, state: Uint8Array): Promise<boolean>;
+    presence(roomId: string, userIds: string[]): Promise<boolean>;
+    host(roomId: string, userId: string): Promise<boolean>;
 }
 
 const TIMEOUT_MS = 10_000;
@@ -77,17 +78,20 @@ export function websiteClient(
             };
         },
         async snapshot(roomId, state) {
-            await send({
+            const res = await send({
                 type: "snapshot",
                 roomId,
                 state: Buffer.from(state).toString("base64"),
             });
+            return res.status !== 404;
         },
         async presence(roomId, userIds) {
-            await send({ type: "presence", roomId, userIds });
+            const res = await send({ type: "presence", roomId, userIds });
+            return res.status !== 404;
         },
         async host(roomId, userId) {
-            await send({ type: "host", roomId, userId });
+            const res = await send({ type: "host", roomId, userId });
+            return res.status !== 404;
         },
     };
 }

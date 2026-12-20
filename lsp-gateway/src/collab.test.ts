@@ -32,12 +32,15 @@ function fakeWebsite() {
         },
         async snapshot(roomId, state) {
             calls.push({ type: "snapshot", roomId, value: state });
+            return rooms.has(roomId);
         },
         async presence(roomId, userIds) {
             calls.push({ type: "presence", roomId, value: userIds });
+            return rooms.has(roomId);
         },
         async host(roomId, userId) {
             calls.push({ type: "host", roomId, value: userId });
+            return rooms.has(roomId);
         },
     };
     return {
@@ -145,6 +148,55 @@ describe("CollabRooms", () => {
         const alice = connect("alice", 4, "deleted-room");
         await waitFor(() => alice.closed.length > 0);
         expect(alice.closed[0]!.code).toBe(CLOSE_ROOM_GONE);
+    });
+
+    test("closes a room deleted while people are in it", async () => {
+        const { site, rooms, connect } = setup();
+        const alice = connect("alice");
+        await waitFor(() => alice.client.gatewayState()?.host === "alice");
+
+        // Deleted on the website (e.g. as inactive); the next report finds out.
+        site.rooms.delete(ROOM);
+        alice.client.doc.getText("code").insert(0, "lost");
+        await waitFor(() => alice.closed.length > 0);
+        expect(alice.closed[0]!.code).toBe(CLOSE_ROOM_GONE);
+        await waitFor(() => rooms.size === 0);
+        // Saved once (the 404), and not retried.
+        await Bun.sleep(150);
+        expect(site.of("snapshot")).toHaveLength(1);
+    });
+
+    test("a restarted gateway gets back edits made while it was down", async () => {
+        // Before the restart: saved "saved".
+        const before = setup();
+        const alice = before.connect("alice");
+        alice.client.doc.getText("code").insert(0, "saved");
+        await waitFor(() => before.site.of("snapshot").length > 0);
+        const snapshot = before.site.of("snapshot").at(-1) as Uint8Array;
+
+        // Alice keeps typing while the gateway is down.
+        const offline = new Y.Doc();
+        Y.applyUpdate(offline, Y.encodeStateAsUpdate(alice.client.doc));
+        offline.getText("code").insert(5, " offline");
+        alice.leave();
+
+        // After: a fresh gateway loads the snapshot; Alice's browser
+        // reconnects with its copy, and both merge.
+        const after = setup();
+        after.site.rooms.get(ROOM)!.state = snapshot;
+        const bob = after.connect("bob");
+        await waitFor(() => bob.client.text() === "saved");
+        const back = after.connect("alice");
+        Y.applyUpdate(back.client.doc, Y.encodeStateAsUpdate(offline));
+        await waitFor(() => bob.client.text() === "saved offline");
+
+        await waitFor(() => {
+            const saved = after.site.of("snapshot").at(-1);
+            if (!saved) return false;
+            const doc = new Y.Doc();
+            Y.applyUpdate(doc, saved as Uint8Array);
+            return doc.getText("code").toJSON() === "saved offline";
+        });
     });
 
     test("asks clients to retry when the website is down", async () => {
