@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { loadConfig } from "./config";
 import { SERVER_IDS } from "./servers";
-import { log, Session } from "./session";
+import { CLOSE_RESTART, log, Session } from "./session";
 import { verifyToken } from "./token";
 
 type SocketData = {
@@ -118,8 +118,15 @@ log("listening", { port: server.port, servers: SERVER_IDS });
 
 async function shutdown() {
     log("shutting down", { sessions: sessions.size });
+    // Closing a socket removes its session from the set, so snapshot it.
+    const ending = [...sessions];
+    // Tell editors this is a restart so they reconnect, rather than letting
+    // stop() drop the sockets abnormally.
+    for (const session of ending) {
+        session.closeClient(CLOSE_RESTART, "gateway restarting");
+    }
     server.stop(true);
-    await Promise.all([...sessions].map((s) => s.dispose()));
+    await Promise.all(ending.map((s) => s.dispose()));
     process.exit(0);
 }
 process.on("SIGTERM", () => void shutdown());

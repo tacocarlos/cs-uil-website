@@ -64,16 +64,16 @@ Generate a secret with `openssl rand -base64 48`.
 
 **Sizing:** approximate peak memory per session:
 
-| Server                     | Languages              | Memory     |
-| -------------------------- | ---------------------- | ---------- |
-| jdtls                      | Java                   | 300–500 MB |
-| rust-analyzer              | Rust                   | ~500 MB    |
-| typescript-language-server | JavaScript, TypeScript | ~300 MB    |
-| csharp-ls                  | C#                     | ~150 MB    |
-| pyright                    | Python                 | ~100 MB    |
-| clangd                     | C, C++                 | ~50 MB     |
+| Server                     | Languages              | Memory  |
+| -------------------------- | ---------------------- | ------- |
+| jdtls                      | Java                   | ~500 MB |
+| rust-analyzer              | Rust                   | ~500 MB |
+| typescript-language-server | JavaScript, TypeScript | ~300 MB |
+| csharp-ls                  | C#                     | ~150 MB |
+| pyright                    | Python                 | ~100 MB |
+| clangd                     | C, C++                 | ~50 MB  |
 
-Set `MAX_SESSIONS` and the container memory limit together. The image is about
+jdtls's heap is capped at 512 MB. Set `MAX_SESSIONS` and the container memory limit together. The image is about
 3.6 GB, mostly the .NET SDK, the Rust toolchain and the JDK.
 
 ## Security model

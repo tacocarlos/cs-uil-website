@@ -19,7 +19,16 @@
 const DEFAULT_COMMANDS: Record<string, string[]> = {
     // jdtls keeps its index in -data: one per session so sessions don't
     // collide, and outside the project so it isn't scanned as source.
-    java: ["jdtls", "-data", "{session}/jdtls-data"],
+    // Cap the heap so one session can't grow to a quarter of the
+    // container's memory (the JVM default); one file never needs more. The
+    // launcher passes -Xms1G, so lower that too or the JVM won't start.
+    java: [
+        "jdtls",
+        "--jvm-arg=-Xms128m",
+        "--jvm-arg=-Xmx512m",
+        "-data",
+        "{session}/jdtls-data",
+    ],
     python: ["pyright-langserver", "--stdio"],
     // Serves both C and C++; the document's languageId tells them apart.
     clangd: ["clangd", "--log=error"],

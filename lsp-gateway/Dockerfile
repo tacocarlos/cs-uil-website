@@ -3,8 +3,8 @@
 # rust-analyzer (Rust) and csharp-ls (C#). Build from this directory:
 #   docker build -t lsp-gateway .
 
-# Recent jdtls releases need Java 21 to run (they can still target older Java).
-FROM eclipse-temurin:21-jre AS jre
+# jdtls 1.64+ needs Java 25 to run (it can still target older Java).
+FROM eclipse-temurin:25-jre AS jre
 
 # The .NET SDK, for csharp-ls (a .NET tool, installed here). csharp-ls
 # 0.30 targets .NET 11. Its tool is framework-dependent, so it runs on
@@ -20,22 +20,22 @@ RUN dotnet tool install --tool-path /opt/csharp-ls csharp-ls \
 FROM rust:1.100.1-slim-trixie AS rust
 RUN rustup component add rust-src rust-analyzer rustfmt
 
-FROM oven/bun:1.4.2-debian
+FROM oven/bun:1.5.0-debian
 
 # The stock x64 Bun needs AVX2, which some servers (including the Judge0 host)
 # lack; on x64 swap in Bun's "baseline" build, which runs on any x64 CPU.
 # Keep BUN_VERSION in step with the base image tag. The hash comes from the
 # release's SHASUMS256.txt.
 ARG TARGETARCH
-ARG BUN_VERSION=1.4.2
-ARG BUN_BASELINE_SHA256=c678040f14fe0440eb839d37cbd0ce4c051a32da72806ac97de6a6aab6bf728f
+ARG BUN_VERSION=1.5.0
+ARG BUN_BASELINE_SHA256=95e57eecbe15d4570b0353bad0e9eee33656c8a4e533aee867781adbe2da701d
 
 # jdtls milestone, pinned and checksum-verified. To upgrade, pick a version
 # from https://download.eclipse.org/jdtls/milestones/, then take the tarball
 # name from <version>/latest.txt and the hash from its .sha256 file.
-ARG JDTLS_VERSION=1.61.0
-ARG JDTLS_BUILD=202609031315
-ARG JDTLS_SHA256=338e7e73d61836651ba2453919a0d34fa763eb4e7c03342092309bffb8934c64
+ARG JDTLS_VERSION=1.64.0
+ARG JDTLS_BUILD=202612071418
+ARG JDTLS_SHA256=3621cbc4649c676873676bfde8bcf07bf3ed08da19e04bd98ab8aff5debdf6fd
 
 # pyright, pinned (versions: `npm view pyright versions`).
 ARG PYRIGHT_VERSION=1.1.414
