@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { editor } from "monaco-editor";
 import { TRPCClientError } from "@trpc/client";
+import type { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
 import { api } from "~/trpc/react";
 import { DEFAULT_LANGUAGE_ID } from "~/components/problem-workspace/languages";
@@ -64,6 +65,11 @@ export function useCollabDocument(
     const [host, setHost] = useState<string | undefined>();
     const [loaded, setLoaded] = useState(false);
     const [submissions, setSubmissions] = useState<SubmissionNotice[]>([]);
+    // For parts of the room beyond the code, like the whiteboard.
+    const [shared, setShared] = useState<{
+        doc: Y.Doc;
+        awareness: Awareness;
+    } | null>(null);
 
     const { mutateAsync: getConnection } =
         api.collab.getConnection.useMutation();
@@ -116,6 +122,7 @@ export function useCollabDocument(
                 id: me.userId,
                 name: me.name,
             });
+            setShared({ doc, awareness });
 
             const code = createCollabCode(doc, (text) => {
                 const instance = editorRef.current;
@@ -245,6 +252,7 @@ export function useCollabDocument(
             stopWatching();
             docRef.current = null;
             setSubmissions([]);
+            setShared(null);
             for (const cleanup of cleanups.reverse()) cleanup();
             doc.destroy();
             cursors.remove();
@@ -284,5 +292,7 @@ export function useCollabDocument(
         isHost,
         submissions,
         announceSubmission: announce,
+        /** The room's document and presence, once set up. */
+        shared,
     };
 }

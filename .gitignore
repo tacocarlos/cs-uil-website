@@ -50,3 +50,6 @@ backups/
 
 # lsp-gateway dependencies
 /lsp-gateway/node_modules
+
+# Excalidraw fonts, copied in by scripts/copy-excalidraw-assets.mjs
+/public/excalidraw/

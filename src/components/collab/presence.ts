@@ -85,3 +85,40 @@ export function cursorStyles(
     }
     return rules.join("\n");
 }
+
+/** Where someone's pointer is on the whiteboard (in board coordinates). */
+export type BoardPointer = { x: number; y: number };
+
+/**
+ * Teammates' whiteboard pointers, keyed by connection (a user's tabs each
+ * get one), skipping this tab and anyone not on the whiteboard.
+ */
+export function boardPointersFrom(
+    states: Map<number, State>,
+    ownClientId: number,
+): Map<string, { name: string; color: string; pointer: BoardPointer }> {
+    const pointers = new Map<
+        string,
+        { name: string; color: string; pointer: BoardPointer }
+    >();
+    for (const [clientId, state] of states) {
+        if (clientId === ownClientId) continue;
+        const user = userOf(state);
+        const pointer = state.boardPointer as Partial<BoardPointer> | null;
+        if (
+            !user ||
+            typeof pointer?.x !== "number" ||
+            typeof pointer.y !== "number" ||
+            !Number.isFinite(pointer.x) ||
+            !Number.isFinite(pointer.y)
+        ) {
+            continue;
+        }
+        pointers.set(String(clientId), {
+            name: user.name,
+            color: colorFor(user.id),
+            pointer: { x: pointer.x, y: pointer.y },
+        });
+    }
+    return pointers;
+}

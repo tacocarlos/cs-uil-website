@@ -24,6 +24,7 @@ import { useRunCode } from "~/components/problem-workspace/use-run-code";
 import { useTestIO } from "~/components/problem-workspace/use-test-io";
 import { StartRoomButton } from "~/components/collab/start-room-button";
 import PastSubmissions from "./components/past-submissions";
+import { LocalWhiteboard } from "~/components/whiteboard/lazy-whiteboard";
 
 export default function PageCore({ problem }: { problem: Problem }) {
     const { data: session } = useSession();
@@ -104,6 +105,12 @@ export default function PageCore({ problem }: { problem: Problem }) {
                     editor={<CodeEditor editor={codeEditor} />}
                     io={<IOPanel io={io} />}
                     outputVersion={io.outputVersion}
+                    whiteboard={(visible) => (
+                        <LocalWhiteboard
+                            name={storagePrefix}
+                            visible={visible}
+                        />
+                    )}
                     footer={
                         <>
                             <RunButton onRun={run} isRunning={isRunning} />

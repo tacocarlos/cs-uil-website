@@ -1,5 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { colorFor, cursorStyles, hostFrom, peersFrom } from "./presence";
+import {
+    boardPointersFrom,
+    colorFor,
+    cursorStyles,
+    hostFrom,
+    peersFrom,
+} from "./presence";
 
 const states = new Map<number, Record<string, unknown>>([
     [1, { gateway: true, host: "bob" }],
@@ -38,5 +44,46 @@ describe("presence", () => {
         expect(css).toContain(".yRemoteSelectionHead-8::after");
         expect(css).not.toContain('Eve";');
         expect(css).toContain("Eve\\22 ");
+    });
+});
+
+describe("boardPointersFrom", () => {
+    test("teammates on the whiteboard, not this tab", () => {
+        const states = new Map<number, Record<string, unknown>>([
+            [
+                1,
+                {
+                    user: { id: "me", name: "Me" },
+                    boardPointer: { x: 1, y: 2 },
+                },
+            ],
+            [
+                2,
+                {
+                    user: { id: "ana", name: "Ana" },
+                    boardPointer: { x: 5, y: 6 },
+                },
+            ],
+            [3, { user: { id: "ben", name: "Ben" }, boardPointer: null }],
+            [4, { user: { id: "cal", name: "Cal" } }],
+            [
+                5,
+                {
+                    user: { id: "dee", name: "Dee" },
+                    boardPointer: { x: "1", y: 2 },
+                },
+            ],
+            [6, { gateway: true, host: "me" }],
+        ]);
+        expect([...boardPointersFrom(states, 1)]).toEqual([
+            [
+                "2",
+                {
+                    name: "Ana",
+                    color: colorFor("ana"),
+                    pointer: { x: 5, y: 6 },
+                },
+            ],
+        ]);
     });
 });
