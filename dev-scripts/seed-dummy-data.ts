@@ -12,16 +12,16 @@
  * IDs starting with "seed-"; everything else is left alone. The dummy users
  * can't sign in; use the dev accounts for that (they're in Groveton, along
  * with some dummy students). Every dev account is created if it doesn't
- * exist yet, and the dev student and teacher also get practice
- * submissions, with IDs starting with "seed-", and runs on a few other
- * problems.
+ * exist yet, and the two dev students are made friends. The dev student
+ * and teacher also get practice submissions, with IDs starting with
+ * "seed-", and runs on a few other problems.
  *
  * Groveton also gets the PrairieLearn practice-test leaderboard, turned on
  * and connected to a course with the made-up ID "seed" (never synced, and
  * with no token), unless a teacher has connected it to a real course.
  */
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, like } from "drizzle-orm";
+import { and, eq, inArray, like, or } from "drizzle-orm";
 import { DEV_ACCOUNTS, type DevAccountKind } from "~/lib/auth/dev-accounts";
 import { devLoginEnabled } from "~/lib/auth/dev-login";
 import {
@@ -38,6 +38,7 @@ import { problemRun, submission } from "~/server/db/schema/submission";
 import { featureRequest } from "~/server/db/schema/feature-request";
 import { ensureDefaultOrganization } from "~/server/organizations";
 import { ensureDevAccount } from "~/server/dev-accounts";
+import { friendship } from "~/server/db/schema/friends";
 import { writtenTests } from "~/server/db/schema/written";
 import {
     prairielearnAssessment,
@@ -670,6 +671,35 @@ async function insertPrairieLearnData(
     return attempts.length;
 }
 
+/**
+ * Makes two users friends, replacing any request (pending or declined) or
+ * friendship already between them.
+ */
+async function makeFriends(a: string, b: string) {
+    await db.transaction(async (tx) => {
+        await tx
+            .delete(friendship)
+            .where(
+                or(
+                    and(
+                        eq(friendship.requesterId, a),
+                        eq(friendship.addresseeId, b),
+                    ),
+                    and(
+                        eq(friendship.requesterId, b),
+                        eq(friendship.addresseeId, a),
+                    ),
+                ),
+            );
+        await tx.insert(friendship).values({
+            requesterId: a,
+            addresseeId: b,
+            status: "accepted",
+            respondedAt: new Date(),
+        });
+    });
+}
+
 async function insertDummyData() {
     const now = new Date();
     const rand = random(2027);
@@ -753,9 +783,11 @@ async function insertDummyData() {
     );
 
     // Ready to sign in as, and present for the activity below.
+    const devIds = new Map<DevAccountKind, string>();
     for (const kind of Object.keys(DEV_ACCOUNTS) as DevAccountKind[]) {
-        await ensureDevAccount(kind);
+        devIds.set(kind, await ensureDevAccount(kind));
     }
+    await makeFriends(devIds.get("student")!, devIds.get("student2")!);
     const dev = await insertDevActivity(rand, now);
     const practiceAttempts = await insertPrairieLearnData(rand, now);
 
