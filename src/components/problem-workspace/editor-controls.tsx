@@ -4,10 +4,17 @@ import { LspStatusBadge } from "./lsp/lsp-badges";
 import type { CodeEditorState } from "./use-code-editor";
 
 /** Language picker, plus the LSP status for languages that support it. */
-export function LanguageSelect({ editor }: { editor: CodeEditorState }) {
+export function LanguageSelect({
+    editor,
+    lockedReason,
+}: {
+    editor: CodeEditorState;
+    /** When set, the language can't be changed; shown as a tooltip. */
+    lockedReason?: string;
+}) {
     return (
         <div className="flex items-center gap-2">
-            <LanguagePicker editor={editor} />
+            <LanguagePicker editor={editor} lockedReason={lockedReason} />
             {editor.language.hasLsp && (
                 <LspStatusBadge status={editor.lspStatus} />
             )}

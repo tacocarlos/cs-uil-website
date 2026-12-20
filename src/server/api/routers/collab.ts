@@ -222,6 +222,28 @@ export const collabRouter = createTRPCRouter({
     }),
 
     /**
+     * The caller's pending invite to a room they aren't in yet, so the room
+     * page can offer to accept it. Null without one.
+     */
+    invitation: protectedProcedure
+        .input(roomInput)
+        .query(async ({ ctx, input }) => {
+            const [row] = await db
+                .select({ roomName: collabRoom.name, inviterName: user.name })
+                .from(collabInvite)
+                .innerJoin(collabRoom, eq(collabRoom.id, collabInvite.roomId))
+                .innerJoin(user, eq(user.id, collabInvite.invitedBy))
+                .where(
+                    and(
+                        eq(collabInvite.roomId, input.roomId),
+                        eq(collabInvite.userId, ctx.user.id),
+                        eq(collabInvite.status, "pending"),
+                    ),
+                );
+            return row ?? null;
+        }),
+
+    /**
      * Invites someone by their exact username or email. There's no search,
      * so students can't browse other users; the result only reveals the
      * name of the account they already named.

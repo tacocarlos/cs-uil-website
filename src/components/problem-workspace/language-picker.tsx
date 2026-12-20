@@ -29,7 +29,14 @@ import type { CodeEditorState } from "./use-code-editor";
  * "py" work), filter to LSP-supported languages, and pick with the keyboard
  * or mouse.
  */
-export function LanguagePicker({ editor }: { editor: CodeEditorState }) {
+export function LanguagePicker({
+    editor,
+    lockedReason,
+}: {
+    editor: CodeEditorState;
+    /** When set, the language can't be changed; shown as a tooltip. */
+    lockedReason?: string;
+}) {
     const [open, setOpen] = useState(false);
     const [filter, setFilter] = useState<LanguageFilter>("all");
 
@@ -44,7 +51,8 @@ export function LanguagePicker({ editor }: { editor: CodeEditorState }) {
                     role="combobox"
                     aria-expanded={open}
                     aria-label="Language"
-                    disabled={!editor.isReady}
+                    disabled={!editor.isReady || lockedReason !== undefined}
+                    title={lockedReason}
                     className="w-44 justify-between text-sm font-normal sm:w-56"
                 >
                     <span className="truncate">{editor.language.name}</span>
