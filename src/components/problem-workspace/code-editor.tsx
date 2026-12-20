@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { Editor } from "@monaco-editor/react";
+import { loadBundledMonaco } from "./bundled-monaco";
 import { cn } from "~/lib/utils";
 import type { CodeEditorState } from "./use-code-editor";
 
@@ -18,7 +20,21 @@ import type { CodeEditorState } from "./use-code-editor";
 // };
 
 export function CodeEditor({ editor }: { editor: CodeEditorState }) {
-    if (!editor.isReady) {
+    const [monaco, setMonaco] = useState<"loading" | "ready" | "failed">(
+        "loading",
+    );
+    useEffect(() => {
+        let current = true;
+        loadBundledMonaco().then(
+            () => current && setMonaco("ready"),
+            () => current && setMonaco("failed"),
+        );
+        return () => {
+            current = false;
+        };
+    }, []);
+
+    if (!editor.isReady || monaco !== "ready") {
         return (
             <div
                 // The editor theme's own background, so the colors stay
@@ -31,7 +47,11 @@ export function CodeEditor({ editor }: { editor: CodeEditorState }) {
                 )}
                 style={{ backgroundColor: editor.theme.background }}
             >
-                Loading languages…
+                {monaco === "failed"
+                    ? "Couldn't load the editor. Check your connection and reload the page."
+                    : editor.isReady
+                      ? "Loading editor…"
+                      : "Loading languages…"}
             </div>
         );
     }
