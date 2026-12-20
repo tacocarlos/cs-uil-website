@@ -60,3 +60,12 @@ jobs:
             - name: Test
               if: ${{ !cancelled() && steps.install.outcome == 'success' }}
               run: npm test
+
+            # The gateway has its own dependencies, typecheck and bun tests.
+            - name: Gateway
+              if: ${{ !cancelled() }}
+              working-directory: lsp-gateway
+              run: |
+                  bun install --frozen-lockfile
+                  bun run typecheck
+                  bun test

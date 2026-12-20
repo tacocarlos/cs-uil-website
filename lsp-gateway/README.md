@@ -1,7 +1,8 @@
 # LSP gateway
 
 Gives the website's code editor autocomplete, diagnostics, hover, signature
-help, and go-to-definition. Each browser WebSocket gets its own language
+help, and go-to-definition, and hosts collaborative rooms' shared documents
+(see [Collaborative rooms](#collaborative-rooms)). Each browser WebSocket gets its own language
 server process and scratch workspace; the gateway relays LSP messages between
 them.
 
@@ -51,16 +52,22 @@ Generate a secret with `openssl rand -base64 48`.
 
 ## Configuration
 
-| Variable                | Default              | Meaning                                                             |
-| ----------------------- | -------------------- | ------------------------------------------------------------------- |
-| `LSP_GATEWAY_SECRET`    | required             | Shared with the website; verifies connection tokens                 |
-| `ALLOWED_ORIGINS`       | _(any)_              | Comma-separated browser origins; **set in production**              |
-| `PORT`                  | `3100`               |                                                                     |
-| `MAX_SESSIONS`          | `20`                 | Total concurrent language servers                                   |
-| `MAX_SESSIONS_PER_USER` | `2`                  |                                                                     |
-| `IDLE_TIMEOUT_MINUTES`  | `15`                 | Close sessions with no editor activity                              |
-| `WORKSPACE_ROOT`        | `/tmp/lsp-sessions`  | Per-session scratch directories (deleted on disconnect)             |
-| `LSP_COMMAND_<ID>`      | see `src/servers.ts` | Override a server's command (`{project}`, `{session}` placeholders) |
+| Variable                        | Default              | Meaning                                                                   |
+| ------------------------------- | -------------------- | ------------------------------------------------------------------------- |
+| `LSP_GATEWAY_SECRET`            | required             | Shared with the website; verifies connection tokens                       |
+| `ALLOWED_ORIGINS`               | _(any)_              | Comma-separated browser origins; **set in production**                    |
+| `PORT`                          | `3100`               |                                                                           |
+| `MAX_SESSIONS`                  | `20`                 | Total concurrent language servers                                         |
+| `MAX_SESSIONS_PER_USER`         | `2`                  |                                                                           |
+| `IDLE_TIMEOUT_MINUTES`          | `15`                 | Close sessions with no editor activity                                    |
+| `WORKSPACE_ROOT`                | `/tmp/lsp-sessions`  | Per-session scratch directories (deleted on disconnect)                   |
+| `LSP_COMMAND_<ID>`              | see `src/servers.ts` | Override a server's command (`{project}`, `{session}` placeholders)       |
+| `WEBSITE_URL`                   | _(unset)_            | The website, e.g. `https://uil.example.com`; turns on collaborative rooms |
+| `MAX_ROOMS`                     | `100`                | Live collaborative rooms                                                  |
+| `MAX_ROOM_CONNECTIONS_PER_USER` | `4`                  | Room connections (tabs) per user, across rooms                            |
+| `COLLAB_SNAPSHOT_DELAY_MS`      | `10000`              | Save a room's snapshot this long after its last edit...                   |
+| `COLLAB_SNAPSHOT_MAX_DELAY_MS`  | `60000`              | ...but at least this often while edits continue                           |
+| `COLLAB_HOST_GRACE_MS`          | `20000`              | How long a room's host may be gone before someone else takes over         |
 
 **Sizing:** approximate peak memory per session:
 
@@ -76,6 +83,36 @@ Generate a secret with `openssl rand -base64 48`.
 jdtls's heap is capped at 512 MB. Set `MAX_SESSIONS` and the container memory limit together. The image is about
 3.5 GB, mostly the .NET SDK, the Rust toolchain and the JDK.
 
+## Collaborative rooms
+
+With `WEBSITE_URL` set, `/collab/<roomId>?token=` hosts a room's shared
+document. Browsers connect with y-websocket's `WebsocketProvider`; the
+website mints the token (`collab.getConnection`) with the room's id, the
+user's name and the room's size limit. While anyone is connected the
+document lives in memory (`src/collab.ts`):
+
+- **Saved state:** loaded from the website on the first connection, and
+  saved back 10 s after the last edit, when the room empties, and on
+  shutdown. Browsers keep their own copies too, so nothing is lost if the
+  gateway restarts.
+- **Presence and host:** the gateway reports who's connected, and hands host
+  control to a random member when the host has been gone for 20 s (back to
+  the room's creator as soon as they return). The current host is in the
+  gateway's own awareness state, `{ gateway: true, host }`.
+- **Names** on cursors come from the token, not the browser.
+- **Website calls** go to `POST <WEBSITE_URL>/api/collab/events`, and the
+  website calls `POST /internal/collab/<roomId>/kick` to disconnect people
+  it removed. Both are signed with `LSP_GATEWAY_SECRET` (`src/signature.ts`).
+
+| Close code | Meaning                                                  |
+| ---------- | -------------------------------------------------------- |
+| 4003       | Removed from the room, or left it in another tab         |
+| 4004       | The room was deleted                                     |
+| 4005       | The room is full                                         |
+| 4006       | Too many rooms open for this user                        |
+| 1012       | The gateway is restarting; reconnect                     |
+| 1013       | Couldn't load the room right now; reconnect with backoff |
+
 ## Security model
 
 - The website mints a 60-second HMAC token (`src/lib/lsp/token.ts`) for a
@@ -85,6 +122,8 @@ jdtls's heap is capped at 512 MB. Set `MAX_SESSIONS` and the container memory li
 - Per-user and global session caps, plus idle timeouts, bound how many
   processes one person can start.
 - Files are only written by base name inside the session directory.
+- Room membership is checked by the website when it mints a token; removing
+  someone also closes their open connections.
 - The container runs as a non-root user. Language servers can still read the
   container's filesystem, so don't mount secrets into it.
 

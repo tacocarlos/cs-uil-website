@@ -15,6 +15,7 @@ import { PRESETS, customRulesSchema } from "~/lib/collab/rulesets";
 import { signGatewayToken } from "~/lib/lsp/token";
 import { getProblemById } from "~/lib/api/lunaghs";
 import { sendAlert } from "~/server/alerts";
+import { kickFromRoom } from "~/server/collab-gateway";
 import {
     ensureAllowed,
     hideInviteAlerts,
@@ -495,9 +496,10 @@ export const collabRouter = createTRPCRouter({
                     message: "That person isn't in the room.",
                 });
             }
-            // They can't get a new connection token from now on. (Closing an
-            // already open connection comes with the collab gateway.)
+            // They can't get a new connection token from now on; close the
+            // connections they already have.
             await hideInviteAlerts(room.id, input.userId);
+            await kickFromRoom(room.id, input.userId, "removed");
         }),
 
     /**
@@ -538,6 +540,8 @@ export const collabRouter = createTRPCRouter({
                         .where(eq(collabRoom.id, room.id));
                 }
             });
+            // Close the room in their other tabs too.
+            await kickFromRoom(room.id, ctx.user.id, "left");
         }),
 
     /** Deletes a room for everyone (its creator only). */
@@ -551,6 +555,7 @@ export const collabRouter = createTRPCRouter({
             );
             await hideInviteAlerts(room.id);
             await db.delete(collabRoom).where(eq(collabRoom.id, room.id));
+            await kickFromRoom(room.id, undefined, "deleted");
         }),
 
     /**

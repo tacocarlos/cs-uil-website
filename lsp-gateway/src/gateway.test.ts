@@ -118,6 +118,11 @@ describe("gateway", () => {
         }
     });
 
+    test("404s collab rooms when no website is configured", async () => {
+        const res = await fetch(`http://localhost:${PORT}/collab/room-1`);
+        expect(res.status).toBe(404);
+    });
+
     test("404s unknown servers", async () => {
         const res = await fetch(`http://localhost:${PORT}/lsp/cobol`);
         expect(res.status).toBe(404);
