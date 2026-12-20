@@ -30,9 +30,12 @@ const sessions = new Set<Session>();
 /** Sessions whose sockets closed but that are still cleaning up. */
 const disposing = new Set<Promise<void>>();
 // Collaborative rooms need the website for snapshots and membership.
-const rooms = config.websiteUrl
+if (config.website.problem) {
+    log("collab disabled", { error: config.website.problem });
+}
+const rooms = config.website.url
     ? new CollabRooms({
-          website: websiteClient(config.websiteUrl, config.secret),
+          website: websiteClient(config.website.url, config.secret),
           ...config.collab,
       })
     : undefined;
@@ -257,6 +260,7 @@ log("listening", {
     port: server.port,
     servers: SERVER_IDS,
     collab: rooms !== undefined,
+    website: config.website.url,
 });
 
 async function shutdown() {
