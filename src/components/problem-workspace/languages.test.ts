@@ -91,7 +91,7 @@ describe("toLanguageConfig", () => {
         });
     });
 
-    test("only Java, Python, C, and C++ have LSP", () => {
+    test("only languages the gateway serves have LSP", () => {
         const withLsp = JUDGE0_LANGUAGE_NAMES.filter(
             (name) => toLanguageConfig({ id: "1", name }).hasLsp,
         );
@@ -104,9 +104,13 @@ describe("toLanguageConfig", () => {
             "C++ (GCC 8.3.0)",
             "C (GCC 9.2.0)",
             "C++ (GCC 9.2.0)",
+            "C# (Mono 6.6.0.161)",
             "Java (OpenJDK 13.0.1)",
+            "JavaScript (Node.js 12.14.0)",
             "Python (2.7.17)",
             "Python (3.8.1)",
+            "Rust (1.40.0)",
+            "TypeScript (3.7.4)",
         ]);
     });
 });
@@ -145,8 +149,11 @@ describe("groupLanguages", () => {
                 g.languages.map((l) => l.name),
             ]),
         ).toEqual([
-            ["LSP supported", ["Java (OpenJDK 13.0.1)", "Python (3.8.1)"]],
-            ["Other languages", ["Rust (1.40.0)", "Go (1.13.5)"]],
+            [
+                "LSP supported",
+                ["Java (OpenJDK 13.0.1)", "Rust (1.40.0)", "Python (3.8.1)"],
+            ],
+            ["Other languages", ["Go (1.13.5)"]],
         ]);
     });
 

@@ -10,8 +10,11 @@
  * (space-separated), e.g. `LSP_COMMAND_JAVA="jdtls -data {session}/jdtls"`.
  *
  * Language levels are pinned to what Judge0 compiles with, so students
- * aren't offered features Judge0 would reject: Java 13, Python 3.8, and
- * GCC 9.2's default C/C++ standards.
+ * aren't offered features Judge0 would reject: Java 13, Python 3.8, GCC
+ * 9.2's default C/C++ standards, ES2019 (Node.js 12), C# 8 (Mono 6.6) and
+ * the 2018 edition (Rust 1.40). Newer library functions can still slip
+ * through for JavaScript/TypeScript, C# and Rust, whose servers only know
+ * current libraries.
  */
 const DEFAULT_COMMANDS: Record<string, string[]> = {
     // jdtls keeps its index in -data: one per session so sessions don't
@@ -20,6 +23,35 @@ const DEFAULT_COMMANDS: Record<string, string[]> = {
     python: ["pyright-langserver", "--stdio"],
     // Serves both C and C++; the document's languageId tells them apart.
     clangd: ["clangd", "--log=error"],
+    // One server for both, with a separate id each so their projects (and
+    // type definitions) differ.
+    javascript: ["typescript-language-server", "--stdio"],
+    typescript: ["typescript-language-server", "--stdio"],
+    rust: ["rust-analyzer"],
+    // csharp-ls needs a restored project (obj/project.assets.json) to load
+    // it. Restoring is offline here (no package references); its output
+    // goes to stderr, which the gateway logs, so it can't corrupt the LSP
+    // stream on stdout.
+    csharp: [
+        "sh",
+        "-c",
+        "dotnet restore --nologo --verbosity quiet 1>&2; exec csharp-ls server --stdio --loglevel warning",
+    ],
+};
+
+/**
+ * `initializationOptions` merged into the editor's `initialize` request, for
+ * servers configured that way rather than by files.
+ */
+const INITIALIZATION_OPTIONS: Record<string, Record<string, unknown>> = {
+    // rust-analyzer would otherwise run `cargo check` and build scripts,
+    // compiling the student's code; its own diagnostics are enough here.
+    rust: {
+        checkOnSave: false,
+        cargo: { buildScripts: { enable: false } },
+        procMacro: { enable: false },
+        cachePriming: { enable: false },
+    },
 };
 
 /**
@@ -55,6 +87,72 @@ org.eclipse.jdt.core.compiler.source=13
     python: {
         "pyrightconfig.json": `${JSON.stringify({ pythonVersion: "3.8" })}\n`,
     },
+    // Node.js 12 supports ES2019. JavaScript gets Node 12's type definitions
+    // (installed in the image) so `require`, `process` and `fs` complete;
+    // type errors stay off, as they don't stop JavaScript from running.
+    javascript: {
+        "jsconfig.json": `${JSON.stringify(
+            {
+                compilerOptions: {
+                    target: "es2019",
+                    lib: ["es2019"],
+                    module: "commonjs",
+                    checkJs: false,
+                    types: ["node"],
+                    typeRoots: ["/opt/lsp-types/node_modules/@types"],
+                },
+                include: ["main.js"],
+            },
+            null,
+            4,
+        )}\n`,
+    },
+    // Judge0 compiles TypeScript 3.7 without Node's type definitions (the
+    // starter code declares `require`), and non-strict, so the same here.
+    typescript: {
+        "tsconfig.json": `${JSON.stringify(
+            {
+                compilerOptions: {
+                    target: "es2019",
+                    lib: ["es2019"],
+                    module: "commonjs",
+                    strict: false,
+                    types: [],
+                    noEmit: true,
+                },
+                include: ["main.ts"],
+            },
+            null,
+            4,
+        )}\n`,
+    },
+    // A flat main.rs (the only file the editor writes) as the binary. Rust
+    // 1.40 only knows the 2015 and 2018 editions.
+    rust: {
+        "Cargo.toml": `[package]
+name = "main"
+version = "0.1.0"
+edition = "2018"
+
+[[bin]]
+name = "main"
+path = "main.rs"
+`,
+    },
+    // Mono 6.6 compiles C# 8. The library underneath is modern .NET's, so
+    // a few newer APIs autocomplete that Mono lacks.
+    csharp: {
+        "main.csproj": `<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>8.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+</Project>
+`,
+    },
     // GCC's defaults: gnu11 for C, gnu++14 for C++.
     clangd: {
         ".clangd": `If:
@@ -80,6 +178,10 @@ const MIRRORED_FILES: Record<string, readonly string[]> = {
     java: ["Main.java"],
     python: ["main.py"],
     clangd: ["main.c", "main.cpp"],
+    javascript: ["main.js"],
+    typescript: ["main.ts"],
+    rust: ["main.rs"],
+    csharp: ["Main.cs"],
 };
 
 /** LSP FormattingOptions, validated (see `formattingOptions`). */
@@ -113,7 +215,92 @@ export function formattingFiles(
     options: FormattingOptions,
 ): Record<string, string> {
     if (id === "clangd") return { ".clang-format": clangFormatStyle(options) };
+    if (id === "rust") return { "rustfmt.toml": rustfmtConfig(options) };
     return {};
+}
+
+/** rustfmt settings for the editor's indentation (rust-analyzer formats with rustfmt). */
+export function rustfmtConfig({
+    tabSize,
+    insertSpaces,
+}: FormattingOptions): string {
+    return `edition = "2018"
+tab_spaces = ${tabSize}
+hard_tabs = ${!insertSpaces}
+`;
+}
+
+/**
+ * `message` with the server's `initializationOptions` merged in, if it's the
+ * `initialize` request and the server has any. Otherwise `message` as is.
+ */
+export function withInitializationOptions<T extends { method?: string }>(
+    id: string,
+    message: T,
+): T {
+    const options = INITIALIZATION_OPTIONS[id];
+    if (!options || message.method !== "initialize") return message;
+    const params = (message as { params?: Record<string, unknown> }).params;
+    const existing = params?.initializationOptions;
+    return {
+        ...message,
+        params: {
+            ...params,
+            initializationOptions: {
+                ...(typeof existing === "object" && existing !== null
+                    ? existing
+                    : {}),
+                ...options,
+            },
+        },
+    };
+}
+
+// Settings the gateway returns for a server's workspace/configuration
+// requests, instead of passing them to the browser (which answers null).
+// csharp-ls fails on a null section and then ignores the editor's
+// formatting options, always indenting with 4 spaces.
+const WORKSPACE_SETTINGS: Record<string, Record<string, unknown>> = {
+    csharp: { csharp: { applyFormattingOptions: true } },
+};
+
+function settingAt(settings: Record<string, unknown>, section?: string) {
+    if (!section) return settings;
+    let value: unknown = settings;
+    for (const key of section.split(".")) {
+        if (typeof value !== "object" || value === null) return null;
+        value = (value as Record<string, unknown>)[key];
+    }
+    return value ?? null;
+}
+
+/**
+ * If `message` is a workspace/configuration request the gateway answers
+ * for this server, returns the response to send back to the server.
+ */
+export function configurationResponse(
+    id: string,
+    message: unknown,
+): { jsonrpc: "2.0"; id: number | string; result: unknown[] } | undefined {
+    const settings = WORKSPACE_SETTINGS[id];
+    const request = message as {
+        id?: number | string;
+        method?: string;
+        params?: { items?: { section?: string }[] };
+    };
+    if (
+        !settings ||
+        request.method !== "workspace/configuration" ||
+        request.id === undefined
+    )
+        return undefined;
+    return {
+        jsonrpc: "2.0",
+        id: request.id,
+        result: (request.params?.items ?? []).map((item) =>
+            settingAt(settings, item.section),
+        ),
+    };
 }
 
 export const SERVER_IDS = Object.keys(DEFAULT_COMMANDS);
