@@ -19,6 +19,8 @@ function submission(
         submittedCode: "",
         isStudentVisible: true,
         attemptNumber: 1,
+        collabSubmissionId: null,
+        submittedById: null,
     };
 }
 

@@ -6,13 +6,14 @@ import type { TestIOState } from "./use-test-io";
 
 /**
  * Runs the editor's code against the test input and shows the result.
- * Pass `problemId` on practice problems to mark them as started; leave it
- * out in the sandbox and contests.
+ * Pass `problemId` on practice problems to mark them as started (leave it
+ * out in the sandbox and contests), and `roomId` in a collaborative room,
+ * whose rules apply and may share a teammate's identical run.
  */
 export function useRunCode(
     codeEditor: CodeEditorState,
     io: TestIOState,
-    problemId?: number,
+    { problemId, roomId }: { problemId?: number; roomId?: string } = {},
 ) {
     const utils = api.useUtils();
     const mutation = api.execute.runCode.useMutation({
@@ -27,7 +28,11 @@ export function useRunCode(
                 stdout: data.stdout,
                 stderr: formatJudge0Errors(data),
             });
-            toast("Program has finished running.");
+            toast(
+                data.cached
+                    ? "Same code and input as a teammate's run just now: showing its result."
+                    : "Program has finished running.",
+            );
         },
         onError: () => {
             io.showFailure("Program failed to run.");
@@ -44,6 +49,7 @@ export function useRunCode(
             input: io.input,
             languageId: codeEditor.language.id,
             problemId,
+            roomId,
         });
     }
 
