@@ -3,7 +3,15 @@
  * them. Shared by the tRPC router (to validate requests) and the editor (to
  * decide whether to connect). Must match `lsp-gateway/src/servers.ts`.
  */
-export const LSP_SERVER_IDS = ["java", "python", "clangd"] as const;
+export const LSP_SERVER_IDS = [
+    "java",
+    "python",
+    "clangd",
+    "javascript",
+    "typescript",
+    "rust",
+    "csharp",
+] as const;
 export type LspServerId = (typeof LSP_SERVER_IDS)[number];
 
 export type LspTarget = {
@@ -20,6 +28,18 @@ const LSP_TARGETS: Record<string, LspTarget> = {
     Python: { server: "python", languageId: "python", fileName: "main.py" },
     C: { server: "clangd", languageId: "c", fileName: "main.c" },
     "C++": { server: "clangd", languageId: "cpp", fileName: "main.cpp" },
+    JavaScript: {
+        server: "javascript",
+        languageId: "javascript",
+        fileName: "main.js",
+    },
+    TypeScript: {
+        server: "typescript",
+        languageId: "typescript",
+        fileName: "main.ts",
+    },
+    Rust: { server: "rust", languageId: "rust", fileName: "main.rs" },
+    "C#": { server: "csharp", languageId: "csharp", fileName: "Main.cs" },
 };
 
 export function lspTargetFor(family: string): LspTarget | undefined {

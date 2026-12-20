@@ -5,10 +5,12 @@ import type { Subprocess } from "bun";
 import type { Config } from "./config";
 import { encodeMessage, MessageReader } from "./framing";
 import {
+    configurationResponse,
     formattingFiles,
     mirroredFiles,
     projectFiles,
     serverCommand,
+    withInitializationOptions,
 } from "./servers";
 import {
     CLIENT_WORKSPACE_URI,
@@ -140,7 +142,7 @@ export class Session {
         }
 
         const rewritten = rewriteUris(
-            message,
+            withInitializationOptions(this.serverId, message),
             CLIENT_WORKSPACE_URI,
             this.serverUri,
         );
@@ -152,6 +154,14 @@ export class Session {
         for await (const chunk of this.process.stdout) {
             for (const body of this.reader.push(chunk)) {
                 const message: unknown = JSON.parse(body);
+                const answer = configurationResponse(this.serverId, message);
+                if (answer) {
+                    this.process.stdin.write(
+                        encodeMessage(JSON.stringify(answer)),
+                    );
+                    await this.process.stdin.flush();
+                    continue;
+                }
                 const rewritten = rewriteUris(
                     message,
                     this.serverUri,

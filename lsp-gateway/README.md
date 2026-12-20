@@ -6,8 +6,10 @@ server process and scratch workspace; the gateway relays LSP messages between
 them.
 
 ```
-browser (Monaco) ──ws──▶ gateway ──stdio──▶ jdtls / pyright / clangd
-                  JSON per frame      Content-Length framing
+browser (Monaco) ──ws──▶ gateway ──stdio──▶ jdtls / pyright / clangd /
+                  JSON per frame      typescript-language-server /
+                                      rust-analyzer / csharp-ls
+                                      (Content-Length framing)
 ```
 
 The website works without it: if the gateway is unset or unreachable, the
@@ -60,8 +62,19 @@ Generate a secret with `openssl rand -base64 48`.
 | `WORKSPACE_ROOT`        | `/tmp/lsp-sessions`  | Per-session scratch directories (deleted on disconnect)             |
 | `LSP_COMMAND_<ID>`      | see `src/servers.ts` | Override a server's command (`{project}`, `{session}` placeholders) |
 
-**Sizing:** jdtls uses roughly 300–500 MB per session, pyright ~100 MB, clangd
-~50 MB. Set `MAX_SESSIONS` and the container memory limit together.
+**Sizing:** approximate peak memory per session:
+
+| Server                     | Languages              | Memory     |
+| -------------------------- | ---------------------- | ---------- |
+| jdtls                      | Java                   | 300–500 MB |
+| rust-analyzer              | Rust                   | ~500 MB    |
+| typescript-language-server | JavaScript, TypeScript | ~300 MB    |
+| csharp-ls                  | C#                     | ~150 MB    |
+| pyright                    | Python                 | ~100 MB    |
+| clangd                     | C, C++                 | ~50 MB     |
+
+Set `MAX_SESSIONS` and the container memory limit together. The image is about
+3.6 GB, mostly the .NET SDK, the Rust toolchain and the JDK.
 
 ## Security model
 
@@ -78,7 +91,11 @@ Generate a secret with `openssl rand -base64 48`.
 ## Adding a language server
 
 1. Install it in the `Dockerfile`.
-2. Add its command, and any project files it needs, to `src/servers.ts`.
+2. Add its command, and any project files it needs, to `src/servers.ts`. Pin
+   project files to the judge's language version where the server allows it.
+   If the server needs `initializationOptions` or answers to
+   `workspace/configuration`, add them there too, because the browser
+   answers configuration requests with null.
 3. Add its ID to `LSP_SERVER_IDS` and its language family to `LSP_TARGETS` in
    the website's `src/lib/lsp/servers.ts`.
 
