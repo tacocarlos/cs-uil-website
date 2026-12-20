@@ -27,6 +27,8 @@ const config = loadConfig();
 mkdirSync(config.workspaceRoot, { recursive: true });
 
 const sessions = new Set<Session>();
+/** Sessions whose sockets closed but that are still cleaning up. */
+const disposing = new Set<Promise<void>>();
 // Collaborative rooms need the website for snapshots and membership.
 const rooms = config.websiteUrl
     ? new CollabRooms({
@@ -244,7 +246,9 @@ const server = Bun.serve<SocketData>({
             const session = data.session;
             if (!session) return;
             sessions.delete(session);
-            void session.dispose();
+            const done = session.dispose();
+            disposing.add(done);
+            void done.finally(() => disposing.delete(done));
         },
     },
 });
@@ -266,7 +270,12 @@ async function shutdown() {
         session.closeClient(CLOSE_RESTART, "gateway restarting");
     }
     server.stop(true);
-    await Promise.all([...ending.map((s) => s.dispose()), roomsSaved]);
+    await Promise.all([
+        ...ending.map((s) => s.dispose()),
+        // Includes sessions whose sockets closed just before shutdown.
+        ...disposing,
+        roomsSaved,
+    ]);
     process.exit(0);
 }
 process.on("SIGTERM", () => void shutdown());
