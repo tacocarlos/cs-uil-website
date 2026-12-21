@@ -3,6 +3,7 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeMathjax from "rehype-mathjax";
 import type { Problem } from "~/server/db/schema/types";
+import { statementMarkdown } from "./statement-markdown";
 import { DifficultyBadge, TagBadges } from "~/components/problems/topic-badges";
 
 /**
@@ -29,23 +30,7 @@ export default function ProblemStatement({
                 remarkPlugins={[remarkGfm, remarkMath]}
                 rehypePlugins={[rehypeMathjax]}
             >
-                {`## ${problem.problemName}
-${problem.problemText}
-
----
-
-## Example Input
-\`\`\`
-${problem.defaultInputFile != "" && problem.defaultInputFile != null ? problem.defaultInputFile : "No Input Given For This Problem"}
-\`\`\`
-
----
-
-## Example Output
-\`\`\`
-${problem.sampleOutput}
-\`\`\`
-`}
+                {statementMarkdown(problem)}
             </Markdown>
         </div>
     );
