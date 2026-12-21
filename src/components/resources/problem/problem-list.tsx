@@ -13,6 +13,15 @@ import {
     COMPETITION_LEVEL_LABELS,
     COMPETITION_LEVELS,
 } from "~/lib/problems/competition-levels";
+import {
+    DIFFICULTIES,
+    DIFFICULTY_LABELS,
+    matchesTopic,
+    NO_TOPIC_FILTER,
+    tagsOf,
+    topicFilterFromParams,
+    type TopicFilter,
+} from "~/lib/problems/topics";
 import { Input } from "~/components/ui/input";
 import {
     Select,
@@ -21,7 +30,8 @@ import {
     SelectTrigger,
     SelectValue,
 } from "~/components/ui/select";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { Search, Filter } from "lucide-react";
 import {
     Pagination,
@@ -46,6 +56,7 @@ export default function ProblemList({
     const [selectedYear, setSelectedYear] = useState<string>("all");
     const [selectedLevel, setSelectedLevel] = useState<string>("all");
     const [selectedStatus, setSelectedStatus] = useState<string>("all");
+    const [topic, setTopic] = useState<TopicFilter>(NO_TOPIC_FILTER);
     const [currentPage, setCurrentPage] = useState(1);
 
     // Everything is "not attempted" when signed out, so the status filter
@@ -56,7 +67,7 @@ export default function ProblemList({
     // Reset to page 1 whenever any filter changes
     useEffect(() => {
         setCurrentPage(1);
-    }, [searchQuery, selectedYear, selectedLevel, selectedStatus]);
+    }, [searchQuery, selectedYear, selectedLevel, selectedStatus, topic]);
 
     const years = useMemo(
         () =>
@@ -65,6 +76,8 @@ export default function ProblemList({
             ),
         [problems],
     );
+
+    const tags = useMemo(() => tagsOf(problems), [problems]);
 
     const filteredProblems = useMemo(
         () =>
@@ -86,7 +99,8 @@ export default function ProblemList({
                     matchesSearch &&
                     matchesYear &&
                     matchesLevel &&
-                    matchesStatus
+                    matchesStatus &&
+                    matchesTopic(p, topic)
                 );
             }),
         [
@@ -95,6 +109,7 @@ export default function ProblemList({
             selectedYear,
             selectedLevel,
             selectedStatus,
+            topic,
             session,
             progress,
         ],
@@ -130,6 +145,10 @@ export default function ProblemList({
 
     return (
         <div className={className}>
+            {/* Suspense keeps the page static; the URL is read in the browser. */}
+            <Suspense fallback={null}>
+                <TopicFromUrl onChange={setTopic} />
+            </Suspense>
             {/* Search and filter controls */}
             <div className="mb-6 space-y-4">
                 <div className="relative">
@@ -208,6 +227,62 @@ export default function ProblemList({
                             </Select>
                         </div>
                     )}
+                </div>
+
+                <div className="flex flex-col gap-3 sm:flex-row sm:gap-4">
+                    <div className="flex-1">
+                        <Select
+                            value={topic.difficulty}
+                            onValueChange={(difficulty) =>
+                                setTopic((t) => ({
+                                    ...t,
+                                    difficulty:
+                                        difficulty as TopicFilter["difficulty"],
+                                }))
+                            }
+                        >
+                            <SelectTrigger
+                                className="w-full"
+                                aria-label="Filter by difficulty"
+                            >
+                                <SelectValue placeholder="Filter by difficulty" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">
+                                    All difficulties
+                                </SelectItem>
+                                {DIFFICULTIES.map((d) => (
+                                    <SelectItem key={d} value={d}>
+                                        {DIFFICULTY_LABELS[d]}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+
+                    <div className="flex-1">
+                        <Select
+                            value={topic.tag}
+                            onValueChange={(tag) =>
+                                setTopic((t) => ({ ...t, tag }))
+                            }
+                        >
+                            <SelectTrigger
+                                className="w-full"
+                                aria-label="Filter by topic"
+                            >
+                                <SelectValue placeholder="Filter by topic" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">All topics</SelectItem>
+                                {tags.map((tag) => (
+                                    <SelectItem key={tag.slug} value={tag.slug}>
+                                        {tag.name} ({tag.count})
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
                 </div>
 
                 <p className="text-muted-foreground text-sm">
@@ -305,4 +380,23 @@ export default function ProblemList({
             )}
         </div>
     );
+}
+
+/**
+ * Applies `?difficulty=` and `?tag=` (e.g. from a problem page's tag links)
+ * whenever they change. Renders nothing.
+ */
+function TopicFromUrl({
+    onChange,
+}: {
+    onChange: (topic: TopicFilter) => void;
+}) {
+    const params = useSearchParams();
+    const difficulty = params.get("difficulty") ?? undefined;
+    const tag = params.get("tag") ?? undefined;
+    useEffect(() => {
+        if (difficulty || tag)
+            onChange(topicFilterFromParams({ difficulty, tag }));
+    }, [difficulty, tag, onChange]);
+    return null;
 }

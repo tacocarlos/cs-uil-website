@@ -76,7 +76,12 @@ export default function PageCore({ problem }: { problem: Problem }) {
                                 value: "problem-statement",
                                 label: "Description",
                                 className: "prose max-w-none",
-                                content: <ProblemStatement problem={problem} />,
+                                content: (
+                                    <ProblemStatement
+                                        problem={problem}
+                                        showTopics
+                                    />
+                                ),
                             },
                             {
                                 value: "past-submissions",

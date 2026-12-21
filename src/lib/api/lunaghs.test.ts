@@ -5,7 +5,13 @@
  */
 import { afterEach, describe, expect, test } from "vitest";
 import { CompetitionLevelEnum } from "@tacocarlos/luna-cs-uil";
-import { competitionLevel, getProblemById, LUNAGHS_CACHE_TAG } from "./lunaghs";
+import {
+    competitionLevel,
+    getAllTags,
+    getProblemById,
+    LUNAGHS_CACHE_TAG,
+    toPublicProblem,
+} from "./lunaghs";
 
 const problemJson = {
     id: 1,
@@ -20,6 +26,8 @@ const problemJson = {
     test_data_url: null,
     test_output_url: "https://example.com/abby-test.out",
     solution: "public class Abby {}",
+    difficulty: "easy",
+    tags: [{ slug: "string", name: "String" }],
 };
 
 const realFetch = globalThis.fetch;
@@ -52,6 +60,8 @@ describe("getProblemById", () => {
             studentDataUrl: null,
             testOutputUrl: "https://example.com/abby-test.out",
             createdAt: new Date("2026-04-15T19:30:52.442Z"),
+            difficulty: "easy",
+            tags: [{ slug: "string", name: "String" }],
         });
     });
 
@@ -105,5 +115,38 @@ describe("competitionLevel", () => {
         expect(competitionLevel({ ...competition, level: null })).toBe(
             "custom",
         );
+    });
+});
+
+describe("toPublicProblem", () => {
+    test("keeps difficulty and tags but not the solution", async () => {
+        stubFetch(() => Response.json(problemJson));
+        const problem = await getProblemById(1);
+        const shown = toPublicProblem(problem!);
+        expect(shown).toMatchObject({
+            difficulty: "easy",
+            tags: [{ slug: "string", name: "String" }],
+        });
+        expect(shown).not.toHaveProperty("solution");
+        expect(shown).not.toHaveProperty("testOutputUrl");
+    });
+});
+
+describe("getAllTags", () => {
+    test("parses tags with their problem counts", async () => {
+        stubFetch(() =>
+            Response.json([{ slug: "array", name: "Array", problem_count: 3 }]),
+        );
+        expect(await getAllTags()).toEqual([
+            { slug: "array", name: "Array", problemCount: 3 },
+        ]);
+        expect(requests[0]?.url).toBe("https://api.lunaghs.dev/api/tags");
+    });
+
+    test("is empty when the request fails", async () => {
+        stubFetch(() => {
+            throw new Error("network down");
+        });
+        expect(await getAllTags()).toEqual([]);
     });
 });

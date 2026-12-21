@@ -23,6 +23,8 @@ import { ContestSettingsFields } from "../_components/contest-settings-fields";
 import { ContestProblemRow } from "../_components/contest-problem-row";
 import { ProblemSearchList } from "../_components/problem-search-list";
 import { ProblemPreview } from "./problem-preview";
+import { DifficultyMix } from "../_components/difficulty-mix";
+import { DifficultyBadge } from "~/components/problems/topic-badges";
 
 interface SelectedProblem {
     apiProblemId: number;
@@ -68,6 +70,11 @@ export default function NewContestPage() {
     const addProblem = api.contest.addProblem.useMutation();
 
     const selectedIds = new Set(selectedProblems.map((p) => p.apiProblemId));
+    const problemsById = new Map(allProblems.map((p) => [p.id, p]));
+    const selectedApiProblems = selectedProblems.flatMap((p) => {
+        const found = problemsById.get(p.apiProblemId);
+        return found ? [found] : [];
+    });
 
     const handleAddProblem = (p: ShortProblem) => {
         setSelectedProblems((prev) => [
@@ -196,12 +203,31 @@ export default function NewContestPage() {
 
                         {selectedProblems.length > 0 && (
                             <div className="space-y-2">
-                                <Label>Selected Problems</Label>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <Label>Selected Problems</Label>
+                                    <DifficultyMix
+                                        problems={selectedApiProblems}
+                                    />
+                                </div>
                                 <div className="space-y-2">
                                     {selectedProblems.map((p, idx) => (
                                         <ContestProblemRow
                                             key={p.apiProblemId}
-                                            title={p.name}
+                                            title={
+                                                <span className="flex items-center gap-2">
+                                                    <span className="truncate">
+                                                        {p.name}
+                                                    </span>
+                                                    <DifficultyBadge
+                                                        difficulty={
+                                                            problemsById.get(
+                                                                p.apiProblemId,
+                                                            )?.difficulty
+                                                        }
+                                                        className="text-[10px]"
+                                                    />
+                                                </span>
+                                            }
                                             label={p.label}
                                             maxPoints={p.maxPoints}
                                             onChange={(patch) =>

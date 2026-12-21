@@ -1,4 +1,5 @@
 import type { CompetitionLevel } from "~/lib/problems/competition-levels";
+import type { Difficulty, ProblemTag } from "~/lib/problems/topics";
 
 /**
  * Standalone Problem type – mirrors the shape previously inferred from the
@@ -20,4 +21,8 @@ export interface Problem {
     inputFileName: string | null;
     defaultInputFile: string | null;
     enabled: boolean;
+    /** Null if the API hasn't rated it. */
+    difficulty: Difficulty | null;
+    /** Alphabetical by name. */
+    tags: ProblemTag[];
 }
