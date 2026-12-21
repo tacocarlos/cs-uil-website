@@ -17,7 +17,10 @@ import {
     type TagWithCount,
 } from "@tacocarlos/luna-cs-uil";
 import type { CompetitionLevel } from "~/lib/problems/competition-levels";
-import { asDifficulty } from "~/lib/problems/topics";
+import {
+    asDifficulty,
+    type Difficulty as ProblemDifficulty,
+} from "~/lib/problems/topics";
 import type { Problem } from "~/server/db/schema/types";
 
 export { Difficulty };
@@ -70,7 +73,7 @@ export async function fetchUrlContent(
 }
 
 /** Extract the filename from the end of a URL path, or return null. */
-function filenameFromUrl(url: string | null | undefined): string | null {
+export function filenameFromUrl(url: string | null | undefined): string | null {
     if (!url) return null;
     try {
         const pathname = new URL(url).pathname;
@@ -222,36 +225,58 @@ export function toPublicProblem(problem: ApiProblem): PublicApiProblem {
     };
 }
 
+/** A problem as the Past Problems list shows it: no statement or samples,
+ * which the preview loads when needed. */
+export interface ProblemSummary {
+    id: number;
+    problemName: string;
+    number: number;
+    competitionYear: number;
+    competitionLevel: CompetitionLevel;
+    difficulty: ProblemDifficulty | null;
+    tags: Tag[];
+}
+
 /**
- * Fetches every competition and all of its problems (with full content),
- * then returns a flat list of app-level Problem objects.
- *
- * Results are sorted by competition year descending, then by problem number
- * ascending within each competition.
+ * Joins problems to their competitions, newest competition first, then by
+ * problem number. Problems whose competition is missing are left out.
  */
-export async function getAllAppProblems(): Promise<Problem[]> {
-    const competitions = await getAllCompetitions();
-    if (competitions.length === 0) return [];
+export function toProblemSummaries(
+    problems: readonly ShortProblem[],
+    competitions: readonly Competition[],
+): ProblemSummary[] {
+    const byId = new Map(competitions.map((c) => [c.id, c]));
+    return problems
+        .flatMap((problem) => {
+            const competition = byId.get(problem.competitionId);
+            return competition ? [{ problem, competition }] : [];
+        })
+        .sort(
+            (a, b) =>
+                b.competition.year - a.competition.year ||
+                a.problem.number - b.problem.number ||
+                a.competition.id - b.competition.id,
+        )
+        .map(({ problem, competition }) => ({
+            id: problem.id,
+            problemName: problem.name,
+            number: problem.number,
+            competitionYear: competition.year,
+            competitionLevel: competitionLevel(competition),
+            difficulty: asDifficulty(problem.difficulty),
+            tags: problem.tags.map(({ slug, name }) => ({ slug, name })),
+        }));
+}
 
-    // Fetch every competition's full problem list in parallel
-    const nestedApiProblems = await Promise.all(
-        competitions.map((c) => getCompetitionProblems(c.id)),
-    );
-
-    // Flatten to {apiProblem, competition} pairs
-    const pairs = nestedApiProblems.flatMap((probs, idx) =>
-        probs.map((p) => ({ apiProblem: p, comp: competitions[idx]! })),
-    );
-
-    // Sort before converting: newest competition first, then by problem number
-    pairs.sort(
-        (a, b) =>
-            b.comp.year - a.comp.year ||
-            a.apiProblem.number - b.apiProblem.number,
-    );
-
-    // Fetch all content in parallel – Promise.all preserves order
-    return Promise.all(
-        pairs.map(({ apiProblem, comp }) => toAppProblem(apiProblem, comp)),
-    );
+/**
+ * Every problem for the Past Problems list, in two requests (problems and
+ * competitions) however many problems there are. Statements and samples
+ * load per problem, in the preview.
+ */
+export async function getProblemSummaries(): Promise<ProblemSummary[]> {
+    const [problems, competitions] = await Promise.all([
+        getAllMinimalProblems(),
+        getAllCompetitions(),
+    ]);
+    return toProblemSummaries(problems, competitions);
 }

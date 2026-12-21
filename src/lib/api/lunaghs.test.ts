@@ -10,7 +10,10 @@ import {
     getAllTags,
     getProblemById,
     LUNAGHS_CACHE_TAG,
+    toProblemSummaries,
     toPublicProblem,
+    type Competition,
+    type ShortProblem,
 } from "./lunaghs";
 
 const problemJson = {
@@ -148,5 +151,70 @@ describe("getAllTags", () => {
             throw new Error("network down");
         });
         expect(await getAllTags()).toEqual([]);
+    });
+});
+
+describe("toProblemSummaries", () => {
+    const competition = (
+        id: number,
+        year: number,
+        level: Competition["level"],
+    ): Competition => ({
+        id,
+        year,
+        level,
+        createdAt: null,
+        updatedAt: null,
+        studentPacketUrl: "",
+        dataZipUrl: "",
+    });
+    const short = (
+        id: number,
+        competitionId: number,
+        number: number,
+    ): ShortProblem =>
+        ({
+            id,
+            competitionId,
+            name: `P${id}`,
+            number,
+            difficulty: "easy",
+            tags: [{ slug: "string", name: "String" }],
+        }) as ShortProblem;
+
+    const competitions = [
+        competition(1, 2025, CompetitionLevelEnum.InvA),
+        competition(2, 2026, CompetitionLevelEnum.InvA),
+        competition(3, 2026, null),
+    ];
+
+    test("joins each problem to its competition", () => {
+        expect(toProblemSummaries([short(10, 3, 1)], competitions)).toEqual([
+            {
+                id: 10,
+                problemName: "P10",
+                number: 1,
+                competitionYear: 2026,
+                competitionLevel: "custom",
+                difficulty: "easy",
+                tags: [{ slug: "string", name: "String" }],
+            },
+        ]);
+    });
+
+    test("sorts newest year first, then by number, then by competition", () => {
+        const problems = [
+            short(1, 1, 1),
+            short(2, 2, 2),
+            short(3, 3, 1),
+            short(4, 2, 1),
+        ];
+        expect(
+            toProblemSummaries(problems, competitions).map((p) => p.id),
+        ).toEqual([4, 3, 2, 1]);
+    });
+
+    test("leaves out problems whose competition is missing", () => {
+        expect(toProblemSummaries([short(1, 99, 1)], competitions)).toEqual([]);
     });
 });

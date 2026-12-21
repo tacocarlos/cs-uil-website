@@ -29,14 +29,16 @@ import {
     Download,
     Code,
     FileText,
+    Loader2,
 } from "lucide-react";
-import { type Problem } from "~/server/db/schema/types";
+import type { ProblemSummary } from "~/lib/api/lunaghs";
 import type { Submission } from "~/server/db/schema/submission";
 import {
     COMPETITION_LEVEL_BADGE_CLASSES,
     COMPETITION_LEVEL_LABELS,
 } from "~/lib/problems/competition-levels";
 import { useProblemProgress } from "./use-problem-progress";
+import { useProblemPreview } from "./use-problem-preview";
 import { DifficultyBadge, TagBadges } from "~/components/problems/topic-badges";
 
 // ── Preview modal ─────────────────────────────────────────────────────────────
@@ -48,21 +50,24 @@ function ProblemPreviewModal({
     open,
     onOpenChange,
 }: {
-    problem: Problem;
+    problem: ProblemSummary;
     mostRecentSubmission?: Submission;
     /** Code has been run on it, whether or not it was submitted. */
     started: boolean;
     open: boolean;
     onOpenChange: (open: boolean) => void;
 }) {
+    // Usually prefetched by the list; loads now if not.
+    const { data: preview, isPending } = useProblemPreview(problem.id, open);
+
     function downloadInput() {
-        const blob = new Blob([problem.defaultInputFile ?? ""], {
+        const blob = new Blob([preview?.sampleInput ?? ""], {
             type: "text/plain",
         });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = problem.inputFileName ?? "input.txt";
+        a.download = preview?.inputFileName ?? "input.txt";
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
@@ -96,14 +101,6 @@ function ProblemPreviewModal({
                                     ]
                                 }
                             </Badge>
-                            {problem.programName && (
-                                <Badge
-                                    variant="outline"
-                                    className="bg-warning/15 text-warning border-transparent"
-                                >
-                                    {problem.programName}
-                                </Badge>
-                            )}
                             <DifficultyBadge difficulty={problem.difficulty} />
                         </div>
                     </div>
@@ -162,51 +159,60 @@ function ProblemPreviewModal({
                         </TabsTrigger>
                     </TabsList>
 
-                    <TabsContent
-                        value="description"
-                        className="mt-0 min-h-0 flex-1 overflow-y-auto px-6 py-4"
-                    >
-                        <div className="prose prose-sm max-w-none">
-                            <Markdown
-                                remarkPlugins={[remarkGfm, remarkMath]}
-                                rehypePlugins={[rehypeMathjax]}
+                    {isPending ? (
+                        <div className="text-muted-foreground flex flex-1 items-center justify-center gap-2 py-16 text-sm">
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                            Loading problem…
+                        </div>
+                    ) : (
+                        <>
+                            <TabsContent
+                                value="description"
+                                className="mt-0 min-h-0 flex-1 overflow-y-auto px-6 py-4"
                             >
-                                {problem.problemText ||
-                                    "*No description available.*"}
-                            </Markdown>
-                        </div>
-                    </TabsContent>
+                                <div className="prose prose-sm max-w-none">
+                                    <Markdown
+                                        remarkPlugins={[remarkGfm, remarkMath]}
+                                        rehypePlugins={[rehypeMathjax]}
+                                    >
+                                        {preview?.markdown ||
+                                            "*The statement couldn't be loaded. Open the problem to see it.*"}
+                                    </Markdown>
+                                </div>
+                            </TabsContent>
 
-                    <TabsContent
-                        value="io"
-                        className="mt-0 min-h-0 flex-1 overflow-y-auto px-6 py-4"
-                    >
-                        <div className="space-y-4">
-                            <div>
-                                <p className="mb-1.5 text-sm font-medium">
-                                    Sample input
-                                </p>
-                                <pre className="bg-muted overflow-x-auto rounded-md p-3 font-mono text-sm">
-                                    {problem.defaultInputFile?.trim() ||
-                                        "No input given for this problem."}
-                                </pre>
-                            </div>
-                            <div>
-                                <p className="mb-1.5 text-sm font-medium">
-                                    Sample output
-                                </p>
-                                <pre className="bg-muted overflow-x-auto rounded-md p-3 font-mono text-sm">
-                                    {problem.sampleOutput?.trim() ||
-                                        "No output given for this problem."}
-                                </pre>
-                            </div>
-                        </div>
-                    </TabsContent>
+                            <TabsContent
+                                value="io"
+                                className="mt-0 min-h-0 flex-1 overflow-y-auto px-6 py-4"
+                            >
+                                <div className="space-y-4">
+                                    <div>
+                                        <p className="mb-1.5 text-sm font-medium">
+                                            Sample input
+                                        </p>
+                                        <pre className="bg-muted overflow-x-auto rounded-md p-3 font-mono text-sm">
+                                            {preview?.sampleInput?.trim() ||
+                                                "No input given for this problem."}
+                                        </pre>
+                                    </div>
+                                    <div>
+                                        <p className="mb-1.5 text-sm font-medium">
+                                            Sample output
+                                        </p>
+                                        <pre className="bg-muted overflow-x-auto rounded-md p-3 font-mono text-sm">
+                                            {preview?.sampleOutput?.trim() ||
+                                                "No output given for this problem."}
+                                        </pre>
+                                    </div>
+                                </div>
+                            </TabsContent>
+                        </>
+                    )}
                 </Tabs>
 
                 {/* Fixed footer */}
                 <div className="flex items-center justify-end gap-2 border-t px-6 py-4">
-                    {problem.defaultInputFile && (
+                    {preview?.sampleInput && (
                         <Button
                             variant="outline"
                             size="sm"
@@ -230,7 +236,7 @@ function ProblemPreviewModal({
 
 // ── Card ──────────────────────────────────────────────────────────────────────
 
-export function ProblemCard({ problem }: { problem: Problem }) {
+export function ProblemCard({ problem }: { problem: ProblemSummary }) {
     const [modalOpen, setModalOpen] = useState(false);
     const { data, isPending } = useProblemProgress();
     const progress = data?.[problem.id];
@@ -254,14 +260,6 @@ export function ProblemCard({ problem }: { problem: Problem }) {
                         >
                             {COMPETITION_LEVEL_LABELS[problem.competitionLevel]}
                         </Badge>
-                        {problem.programName && (
-                            <Badge
-                                variant="outline"
-                                className="bg-warning/15 text-warning border-transparent text-xs"
-                            >
-                                {problem.programName}
-                            </Badge>
-                        )}
                         <DifficultyBadge
                             difficulty={problem.difficulty}
                             className="text-xs"

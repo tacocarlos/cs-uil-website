@@ -5,6 +5,7 @@ import {
     getProblemById as API_getProblemById,
     getProblemMarkdown,
     fetchUrlContent,
+    filenameFromUrl,
     toPublicProblem,
 } from "~/lib/api/lunaghs";
 
@@ -27,8 +28,9 @@ export const problemRouter = createTRPCRouter({
             };
         }),
 
-    /** Fetches markdown + sample I/O for a single problem. Used by the contest
-     *  problem picker preview pane; runs server-side to avoid CORS. */
+    /** Fetches markdown + sample I/O for a single problem. Used by the
+     *  Past Problems preview and the contest problem picker; runs
+     *  server-side to avoid CORS. */
     getProblemPreview: publicProcedure
         .input(z.object({ id: z.number().int() }))
         .query(async ({ input }) => {
@@ -45,6 +47,7 @@ export const problemRouter = createTRPCRouter({
                 markdown: markdown ?? "",
                 sampleInput: sampleInput || null,
                 sampleOutput: sampleOutput || null,
+                inputFileName: filenameFromUrl(problem.studentDataUrl),
             };
         }),
 });

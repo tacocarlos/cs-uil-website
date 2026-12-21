@@ -1,9 +1,10 @@
 "use client";
 
-import { type Problem } from "~/server/db/schema/types";
+import type { ProblemSummary } from "~/lib/api/lunaghs";
 import { useSession } from "auth-client";
 import { ProblemCard } from "./problem-card";
 import { useProblemProgress } from "./use-problem-progress";
+import { usePrefetchPreviews } from "./use-problem-preview";
 import {
     PROBLEM_STATUS_LABELS,
     PROBLEM_STATUSES,
@@ -47,7 +48,7 @@ export default function ProblemList({
     problems,
     className,
 }: {
-    problems: Problem[];
+    problems: ProblemSummary[];
     className?: string;
 }) {
     const ITEMS_PER_PAGE = 9; // 3 rows × 3 columns
@@ -125,6 +126,7 @@ export default function ProblemList({
         pageStart,
         pageStart + ITEMS_PER_PAGE,
     );
+    usePrefetchPreviews(visibleProblems.map((p) => p.id));
 
     /** Returns page numbers (or "ellipsis" sentinels) for the pagination bar. */
     function getPageNumbers(

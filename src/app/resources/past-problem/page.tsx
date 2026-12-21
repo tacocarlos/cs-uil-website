@@ -1,10 +1,10 @@
 import ProblemList from "~/components/resources/problem/problem-list";
 import ProblemFAQ from "./[problemId]/problem-notes";
-import { getAllAppProblems } from "~/lib/api/lunaghs";
+import { getProblemSummaries } from "~/lib/api/lunaghs";
 import Footer from "~/components/global/Footer";
 
 export default async function Page() {
-    const pastProblems = await getAllAppProblems();
+    const pastProblems = await getProblemSummaries();
 
     return (
         <>
