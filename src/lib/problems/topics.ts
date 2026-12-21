@@ -22,7 +22,7 @@ export const DIFFICULTY_LABELS: Record<Difficulty, string> = {
 };
 
 export const DIFFICULTY_BADGE_CLASSES: Record<Difficulty, string> = {
-    trivial: "bg-muted text-muted-foreground border-transparent",
+    trivial: "text-muted-foreground bg-transparent",
     easy: "bg-success/15 text-success border-transparent",
     medium: "bg-warning/15 text-warning border-transparent",
     hard: "bg-destructive/15 text-destructive border-transparent",

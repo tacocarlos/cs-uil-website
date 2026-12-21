@@ -164,7 +164,12 @@ export function ProblemSearchList({
                                                 <TagBadges
                                                     tags={p.tags}
                                                     max={3}
-                                                    className="px-1.5 py-0 text-[10px]"
+                                                    className={cn(
+                                                        "px-1.5 py-0 text-[10px]",
+                                                        // Same color as the highlight otherwise.
+                                                        selectedId === p.id &&
+                                                            "bg-background",
+                                                    )}
                                                 />
                                             </div>
                                         )}
