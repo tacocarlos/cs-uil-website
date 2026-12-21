@@ -97,7 +97,11 @@ export default function PageCore({ problem }: { problem: Problem }) {
                             <LanguageSelect editor={codeEditor} />
                             <EditorOptionsMenu editor={codeEditor} />
                             {session && (
-                                <StartRoomButton problemId={problem.id} />
+                                <StartRoomButton
+                                    problemId={problem.id}
+                                    editor={codeEditor}
+                                    boardName={storagePrefix}
+                                />
                             )}
                             <ResetCodeButton editor={codeEditor} />
                         </>

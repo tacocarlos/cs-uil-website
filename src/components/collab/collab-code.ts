@@ -16,7 +16,7 @@ import type * as Y from "yjs";
  * The editor binding is passed in (`bind`), so this works without Monaco.
  */
 export const textKey = (languageId: string) => `code:${languageId}`;
-const seededKey = (languageId: string) => `seeded:${languageId}`;
+export const seededKey = (languageId: string) => `seeded:${languageId}`;
 
 export type CollabCodeState = {
     /** Synced with the gateway at least once since opening. */
