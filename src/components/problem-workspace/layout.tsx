@@ -19,6 +19,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { useIsMobileOrUnknown } from "~/hooks/use-mobile";
 import { cn } from "~/lib/utils";
+import { WorkspaceColumnsSkeleton } from "./workspace-skeleton";
 
 /**
  * Two resizable columns: problem info on the left, editor on the right. On
@@ -34,8 +35,11 @@ export function ProblemWorkspace({
     const isMobile = useIsMobileOrUnknown();
 
     // Wait for the measurement: rendering one layout and then the other
-    // would remount Monaco (and reconnect the LSP).
-    if (isMobile === undefined) return null;
+    // would remount Monaco (and reconnect the LSP). The skeleton keeps the
+    // page from going blank meanwhile.
+    if (isMobile === undefined) {
+        return <WorkspaceColumnsSkeleton className="h-full w-full" />;
+    }
 
     if (isMobile) {
         // forceMount keeps both tabs mounted, so Monaco survives tab switches.
