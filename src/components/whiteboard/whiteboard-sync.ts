@@ -1,5 +1,8 @@
 import type * as Y from "yjs";
 
+/** Where a board's elements live in its Yjs document. */
+export const WHITEBOARD_KEY = "whiteboard";
+
 /**
  * The parts of an Excalidraw element that syncing relies on. Elements are
  * stored whole (as plain JSON) in a Y.Map keyed by id. Deleted elements

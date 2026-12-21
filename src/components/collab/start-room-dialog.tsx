@@ -33,6 +33,7 @@ import {
     type SwitchRule,
 } from "~/lib/collab/rulesets";
 import { api } from "~/trpc/react";
+import { saveCarry, type RoomCarry } from "./room-carry";
 
 /** Rules a custom room can have: like Practice, but by invite only. */
 type CustomRules = RoomRules & { join: "invited" };
@@ -45,9 +46,15 @@ const PRACTICE: CustomRules = { ...PRESETS.practice };
  */
 export function StartRoomDialog({
     problemId,
+    currentWork,
     children,
 }: {
     problemId?: number;
+    /**
+     * The code and whiteboard on the page the room is started from, which
+     * the room can start with.
+     */
+    currentWork?: () => Promise<RoomCarry | null>;
     /** The button that opens the dialog. */
     children: ReactNode;
 }) {
@@ -55,18 +62,36 @@ export function StartRoomDialog({
     const [open, setOpen] = useState(false);
     const [ruleset, setRuleset] = useState<"practice" | "custom">("practice");
     const [rules, setRules] = useState<CustomRules>(PRACTICE);
+    const [bringWork, setBringWork] = useState(true);
+    const [gathering, setGathering] = useState(false);
     const create = api.collab.create.useMutation({
-        onSuccess: (room) => router.push(`/rooms/${room.id}`),
         onError: (error) => toast.error(error.message),
     });
 
-    function start() {
-        create.mutate(
-            ruleset === "custom"
-                ? { ruleset, rules, problemId }
-                : { ruleset, problemId },
-        );
+    async function start() {
+        let carry: RoomCarry | null = null;
+        if (currentWork && bringWork) {
+            setGathering(true);
+            try {
+                carry = await currentWork();
+            } catch {
+                // Couldn't read it: start fresh rather than not at all.
+            } finally {
+                setGathering(false);
+            }
+        }
+        const room = await create
+            .mutateAsync(
+                ruleset === "custom"
+                    ? { ruleset, rules, problemId }
+                    : { ruleset, problemId },
+            )
+            .catch(() => undefined);
+        if (!room) return;
+        if (carry) saveCarry(room.id, carry);
+        router.push(`/rooms/${room.id}`);
     }
+    const starting = gathering || create.isPending;
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
@@ -104,12 +129,31 @@ export function StartRoomDialog({
                     <RulesEditor rules={rules} onChange={setRules} />
                 )}
 
+                {currentWork && (
+                    <div className="flex items-center justify-between gap-4">
+                        <Label
+                            htmlFor="bring-work"
+                            className="flex-col items-start gap-1"
+                        >
+                            <span>Start with my code and whiteboard</span>
+                            <span className="text-muted-foreground text-xs font-normal">
+                                Otherwise the room starts from scratch.
+                            </span>
+                        </Label>
+                        <Switch
+                            id="bring-work"
+                            checked={bringWork}
+                            onCheckedChange={setBringWork}
+                        />
+                    </div>
+                )}
+
                 <DialogFooter>
                     <Button variant="outline" onClick={() => setOpen(false)}>
                         Cancel
                     </Button>
-                    <Button onClick={start} disabled={create.isPending}>
-                        {create.isPending ? "Starting…" : "Start room"}
+                    <Button onClick={() => void start()} disabled={starting}>
+                        {starting ? "Starting…" : "Start room"}
                     </Button>
                 </DialogFooter>
             </DialogContent>

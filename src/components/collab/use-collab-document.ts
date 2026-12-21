@@ -8,6 +8,7 @@ import * as Y from "yjs";
 import { api } from "~/trpc/react";
 import { DEFAULT_LANGUAGE_ID } from "~/components/problem-workspace/languages";
 import type { EditorDocument } from "~/components/problem-workspace/editor-document";
+import { clearCarry, loadCarry, seedRoom } from "./room-carry";
 import { createCollabCode, type CollabCode } from "./collab-code";
 import { cursorStyles, hostFrom, peersFrom, type Peer } from "./presence";
 import {
@@ -85,6 +86,7 @@ export function useCollabDocument(
         let retryTimer: ReturnType<typeof setTimeout> | undefined;
         let attempt = 0;
         let synced = false;
+        let carry = loadCarry(roomId);
         const doc = new Y.Doc();
         docRef.current = doc;
         const stopWatching = watchSubmissions(doc, setSubmissions);
@@ -148,7 +150,15 @@ export function useCollabDocument(
                     Record<string, unknown>
                 >;
                 const currentHost = hostFrom(states);
-                code.update({ synced, isHost: currentHost === me.userId });
+                const isHost = currentHost === me.userId;
+                // This user just started the room from their own work: it
+                // goes in before any starter code would.
+                if (carry && synced && isHost) {
+                    seedRoom(doc, carry);
+                    clearCarry(roomId);
+                    carry = undefined;
+                }
+                code.update({ synced, isHost });
                 code.initLanguage(initialLanguageId);
                 setHost(currentHost);
                 setPeers(peersFrom(states));

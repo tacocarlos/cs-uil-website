@@ -3,10 +3,9 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import * as Y from "yjs";
-import type { SyncedElement } from "./whiteboard-sync";
+import { WHITEBOARD_KEY, type SyncedElement } from "./whiteboard-sync";
 
-/** Where a board's elements live in its Yjs document. */
-export const WHITEBOARD_KEY = "whiteboard";
+export { WHITEBOARD_KEY };
 
 function Loading() {
     return (

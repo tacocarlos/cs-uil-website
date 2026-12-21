@@ -1,5 +1,8 @@
 "use client";
 
+import { useSession } from "auth-client";
+import { StartRoomButton } from "~/components/collab/start-room-button";
+import { LocalWhiteboard } from "~/components/whiteboard/lazy-whiteboard";
 import { CodeEditor } from "~/components/problem-workspace/code-editor";
 import {
     LanguageSelect,
@@ -17,10 +20,12 @@ const STORAGE_PREFIX = "sandbox";
 
 /**
  * A scratch editor for quick experiments: one file, stdin in, stdout/stderr
- * out, in the languages that have code intelligence. Code and input are
- * saved in this browser only.
+ * out, in the languages that have code intelligence, plus a whiteboard.
+ * Code, input, and drawings are saved in this browser only; signed-in
+ * students can take them into a room.
  */
 export default function SandboxPage() {
+    const { data: session } = useSession();
     const codeEditor = useCodeEditor(STORAGE_PREFIX, { lspOnly: true });
     const io = useTestIO(STORAGE_PREFIX, "");
     const { run, isRunning } = useRunCode(codeEditor, io);
@@ -36,6 +41,12 @@ export default function SandboxPage() {
                             <LanguageSelect editor={codeEditor} />
                         </div>
                         <EditorOptionsMenu editor={codeEditor} />
+                        {session && (
+                            <StartRoomButton
+                                editor={codeEditor}
+                                boardName={STORAGE_PREFIX}
+                            />
+                        )}
                         <ResetCodeButton editor={codeEditor} />
                     </>
                 }
@@ -48,6 +59,9 @@ export default function SandboxPage() {
                     />
                 }
                 outputVersion={io.outputVersion}
+                whiteboard={(visible) => (
+                    <LocalWhiteboard name={STORAGE_PREFIX} visible={visible} />
+                )}
                 footer={
                     <>
                         <RunButton onRun={run} isRunning={isRunning} />
