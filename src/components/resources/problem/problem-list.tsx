@@ -1,9 +1,10 @@
 "use client";
 
-import { type Problem } from "~/server/db/schema/types";
+import type { ProblemSummary } from "~/lib/api/lunaghs";
 import { useSession } from "auth-client";
 import { ProblemCard } from "./problem-card";
 import { useProblemProgress } from "./use-problem-progress";
+import { usePrefetchPreviews } from "./use-problem-preview";
 import {
     PROBLEM_STATUS_LABELS,
     PROBLEM_STATUSES,
@@ -23,6 +24,7 @@ import {
     type TopicFilter,
 } from "~/lib/problems/topics";
 import { Input } from "~/components/ui/input";
+import { Skeleton } from "~/components/ui/skeleton";
 import {
     Select,
     SelectContent,
@@ -47,7 +49,7 @@ export default function ProblemList({
     problems,
     className,
 }: {
-    problems: Problem[];
+    problems: ProblemSummary[];
     className?: string;
 }) {
     const ITEMS_PER_PAGE = 9; // 3 rows × 3 columns
@@ -125,6 +127,7 @@ export default function ProblemList({
         pageStart,
         pageStart + ITEMS_PER_PAGE,
     );
+    usePrefetchPreviews(visibleProblems.map((p) => p.id));
 
     /** Returns page numbers (or "ellipsis" sentinels) for the pagination bar. */
     function getPageNumbers(
@@ -399,4 +402,33 @@ function TopicFromUrl({
             onChange(topicFilterFromParams({ difficulty, tag }));
     }, [difficulty, tag, onChange]);
     return null;
+}
+
+/** The list's layout while the problems load: filters, then a page of cards. */
+export function ProblemListSkeleton({ className }: { className?: string }) {
+    return (
+        <div
+            className={className}
+            aria-busy="true"
+            aria-label="Loading problems"
+        >
+            <div className="mb-6 space-y-4">
+                <Skeleton className="h-9 w-full" />
+                <div className="flex flex-col gap-3 sm:flex-row sm:gap-4">
+                    <Skeleton className="h-9 flex-1" />
+                    <Skeleton className="h-9 flex-1" />
+                </div>
+                <div className="flex flex-col gap-3 sm:flex-row sm:gap-4">
+                    <Skeleton className="h-9 flex-1" />
+                    <Skeleton className="h-9 flex-1" />
+                </div>
+                <Skeleton className="h-5 w-48" />
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {Array.from({ length: 9 }, (_, i) => (
+                    <Skeleton key={i} className="h-60 rounded-xl" />
+                ))}
+            </div>
+        </div>
+    );
 }
