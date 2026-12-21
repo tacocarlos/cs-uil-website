@@ -184,6 +184,25 @@ describe("gateway", () => {
         );
     });
 
+    test("refuses requests the editor doesn't make", async () => {
+        const { ws, received, opened, closed } = connect(
+            token({ sub: "user-3" }),
+        );
+        await opened;
+        ws.send(
+            JSON.stringify({
+                jsonrpc: "2.0",
+                id: 9,
+                method: "workspace/executeCommand",
+                params: { command: "anything" },
+            }),
+        );
+        const reply = await waitFor(() => received.find((m) => m.id === 9));
+        expect(reply).toMatchObject({ error: { code: -32601 } });
+        ws.close(1000);
+        await closed;
+    });
+
     test("writes clangd's .clang-format from each formatting request", async () => {
         const { ws, received, opened, closed } = connect(
             token({ sub: "user-2", srv: "clangd" }),

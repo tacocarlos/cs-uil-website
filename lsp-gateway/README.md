@@ -62,6 +62,7 @@ Generate a secret with `openssl rand -base64 48`.
 | `IDLE_TIMEOUT_MINUTES`          | `15`                 | Close sessions with no editor activity                                    |
 | `WORKSPACE_ROOT`                | `/tmp/lsp-sessions`  | Per-session scratch directories (deleted on disconnect)                   |
 | `LSP_COMMAND_<ID>`              | see `src/servers.ts` | Override a server's command (`{project}`, `{session}` placeholders)       |
+| `SESSION_UID_BASE`              | `20000` in the image | First user ID for sessions' servers; needs root (see Security model)      |
 | `WEBSITE_URL`                   | _(unset)_            | The website, e.g. `https://uil.example.com`; turns on collaborative rooms |
 | `MAX_ROOMS`                     | `100`                | Live collaborative rooms                                                  |
 | `MAX_ROOM_CONNECTIONS_PER_USER` | `4`                  | Room connections (tabs) per user, across rooms                            |
@@ -121,11 +122,22 @@ document lives in memory (`src/collab.ts`):
   sites from using a leaked token.
 - Per-user and global session caps, plus idle timeouts, bound how many
   processes one person can start.
-- Files are only written by base name inside the session directory.
+- Browser messages aren't passed through. `src/messages.ts` rebuilds the few
+  the editor sends and refuses the rest, because startup options, settings and
+  commands can make a language server run programs. The gateway answers the
+  servers' own requests.
+- Each session's server runs as its own unprivileged user (`src/isolation.ts`),
+  with a short list of environment variables. It can't read the gateway's
+  secret or other sessions' files, and the installed tools are read-only. The
+  gateway itself runs as root to do this. Without `SESSION_UID_BASE` (outside
+  the image) servers share the gateway's user, so only do that locally.
+- Files are only written by base name inside the session directory, without
+  following links.
 - Room membership is checked by the website when it mints a token; removing
   someone also closes their open connections.
-- The container runs as a non-root user. Language servers can still read the
-  container's filesystem, so don't mount secrets into it.
+- Language servers can still read world-readable files in the container and
+  use its network. Don't mount secrets into it, and don't put it on a network
+  with services that trust their neighbors.
 
 ## Adding a language server
 
@@ -137,6 +149,7 @@ document lives in memory (`src/collab.ts`):
    answers configuration requests with null.
 3. Add its ID to `LSP_SERVER_IDS` and its language family to `LSP_TARGETS` in
    the website's `src/lib/lsp/servers.ts`.
+4. If the editor will send new LSP methods, allow them in `src/messages.ts`.
 
 ## Develop
 

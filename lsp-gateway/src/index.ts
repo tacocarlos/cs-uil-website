@@ -7,6 +7,7 @@ import {
     Peer,
 } from "./collab";
 import { loadConfig } from "./config";
+import { checkIsolation, UidPool } from "./isolation";
 import { SERVER_IDS } from "./servers";
 import { CLOSE_RESTART, log, Session } from "./session";
 import { SIGNATURE_HEADER, verifyRequest } from "./signature";
@@ -24,8 +25,13 @@ type SocketData =
       };
 
 const config = loadConfig();
+checkIsolation(config.sessionUidBase);
+if (config.sessionUidBase === undefined) {
+    log("sessions not isolated", { reason: "SESSION_UID_BASE is unset" });
+}
 mkdirSync(config.workspaceRoot, { recursive: true });
 
+const uids = new UidPool(config.sessionUidBase);
 const sessions = new Set<Session>();
 /** Sessions whose sockets closed but that are still cleaning up. */
 const disposing = new Set<Promise<void>>();
@@ -215,6 +221,7 @@ const server = Bun.serve<SocketData>({
                         send: (json) => ws.send(json),
                         close: (code, reason) => ws.close(code, reason),
                     },
+                    uids,
                 );
                 data.session = session;
                 sessions.add(session);

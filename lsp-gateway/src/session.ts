@@ -1,11 +1,21 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { chownSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { Subprocess } from "bun";
 import type { Config } from "./config";
 import { encodeMessage, MessageReader } from "./framing";
 import {
-    configurationResponse,
+    asSessionUser,
+    createSessionDirs,
+    killSessionUser,
+    type SessionDirs,
+    serverEnv,
+    type UidPool,
+    writeProjectFile,
+} from "./isolation";
+import { checkClientMessage } from "./messages";
+import {
+    answerServerRequest,
     formattingFiles,
     mirroredFiles,
     projectFiles,
@@ -39,9 +49,9 @@ type Callbacks = {
 export class Session {
     readonly id = crypto.randomUUID();
     /** Everything for this session; deleted when it ends. */
-    readonly dir: string;
-    /** The editor's workspace: where its files are mirrored. */
-    private readonly projectDir: string;
+    private readonly dirs: SessionDirs;
+    /** The user its server runs as, if sessions are isolated. */
+    private readonly uid: number | undefined;
     private readonly serverUri: string;
     private readonly process: Subprocess<"pipe", "pipe", "pipe">;
     private readonly reader = new MessageReader();
@@ -56,25 +66,50 @@ export class Session {
         readonly userId: string,
         private readonly config: Config,
         private readonly callbacks: Callbacks,
+        private readonly uids: UidPool,
     ) {
-        this.dir = join(config.workspaceRoot, this.id);
-        this.projectDir = join(this.dir, "project");
-        mkdirSync(this.projectDir, { recursive: true });
-        for (const [path, content] of Object.entries(projectFiles(serverId))) {
-            const file = join(this.projectDir, path);
-            mkdirSync(dirname(file), { recursive: true });
-            writeFileSync(file, content);
+        this.uid = uids.acquire();
+        const root = join(config.workspaceRoot, this.id);
+        try {
+            this.dirs = createSessionDirs(root, this.uid);
+            this.serverUri = sessionWorkspaceUri(this.dirs.project);
+            this.process = this.start();
+        } catch (error) {
+            rmSync(root, { recursive: true, force: true });
+            uids.release(this.uid);
+            throw error;
         }
-        this.serverUri = sessionWorkspaceUri(this.projectDir);
 
-        const command = serverCommand(serverId, {
-            session: this.dir,
-            project: this.projectDir,
-        });
-        if (!command) throw new Error(`Unknown language server "${serverId}"`);
+        void this.pumpStdout();
+        void this.pumpStderr();
+        this.resetIdleTimer();
+        log("session started", { session: this.id, server: serverId, userId });
+    }
 
-        this.process = Bun.spawn(command, {
-            cwd: this.projectDir,
+    private start(): Subprocess<"pipe", "pipe", "pipe"> {
+        const { project, state } = this.dirs;
+        // Nothing of the session's is running yet, so these can be written
+        // in place.
+        const files = Object.entries(projectFiles(this.serverId));
+        for (const [path, content] of files) {
+            const file = join(project, path);
+            const dir = dirname(file);
+            mkdirSync(dir, { recursive: true });
+            if (this.uid !== undefined && dir !== project) {
+                chownSync(dir, this.uid, this.uid);
+            }
+            writeFileSync(file, content);
+            // Some servers update their project files.
+            if (this.uid !== undefined) chownSync(file, this.uid, this.uid);
+        }
+
+        const command = serverCommand(this.serverId, { state, project });
+        if (!command) {
+            throw new Error(`Unknown language server "${this.serverId}"`);
+        }
+        return Bun.spawn(asSessionUser(command, this.uid), {
+            cwd: project,
+            env: serverEnv(this.dirs, this.uid),
             stdin: "pipe",
             stdout: "pipe",
             stderr: "pipe",
@@ -87,11 +122,6 @@ export class Session {
                 );
             },
         });
-
-        void this.pumpStdout();
-        void this.pumpStderr();
-        this.resetIdleTimer();
-        log("session started", { session: this.id, server: serverId, userId });
     }
 
     /** Handles one JSON message from the browser. */
@@ -130,27 +160,45 @@ export class Session {
         await this.process.exited;
         clearTimeout(killTimer);
 
-        await rm(this.dir, { recursive: true, force: true });
+        await killSessionUser(this.uid);
+        await rm(this.dirs.root, { recursive: true, force: true });
+        this.uids.release(this.uid);
         log("session ended", { session: this.id });
     }
 
     private async forwardToServer(raw: string): Promise<void> {
-        const message = JSON.parse(raw) as { method?: string };
+        const files = mirroredFiles(this.serverId);
+        const checked = checkClientMessage(JSON.parse(raw), files);
+        if (!checked.ok) {
+            log("refused client message", {
+                session: this.id,
+                method: checked.method,
+            });
+            if (checked.id !== undefined) {
+                this.callbacks.send(
+                    JSON.stringify({
+                        jsonrpc: "2.0",
+                        id: checked.id,
+                        error: { code: -32601, message: "Not supported" },
+                    }),
+                );
+            }
+            return;
+        }
+        const { message } = checked;
 
-        const mirror = documentToMirror(message, mirroredFiles(this.serverId));
-        if (mirror)
-            await Bun.write(
-                join(this.projectDir, mirror.fileName),
-                mirror.text,
-            );
+        const mirror = documentToMirror(message, files);
+        if (mirror) {
+            await writeProjectFile(this.dirs, mirror.fileName, mirror.text);
+        }
 
         // Some servers (clangd) take indentation from a config file, so
         // update it to match this request before the server sees it.
         const options = formattingOptions(message);
         if (options) {
-            const files = formattingFiles(this.serverId, options);
-            for (const [path, content] of Object.entries(files)) {
-                await Bun.write(join(this.projectDir, path), content);
+            const configs = formattingFiles(this.serverId, options);
+            for (const [name, content] of Object.entries(configs)) {
+                await writeProjectFile(this.dirs, name, content);
             }
         }
 
@@ -167,7 +215,7 @@ export class Session {
         for await (const chunk of this.process.stdout) {
             for (const body of this.reader.push(chunk)) {
                 const message: unknown = JSON.parse(body);
-                const answer = configurationResponse(this.serverId, message);
+                const answer = answerServerRequest(this.serverId, message);
                 if (answer) {
                     this.process.stdin.write(
                         encodeMessage(JSON.stringify(answer)),

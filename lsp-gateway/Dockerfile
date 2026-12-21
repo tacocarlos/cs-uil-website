@@ -28,7 +28,9 @@ FROM rust:1.100.1-slim-trixie AS rust
 RUN rustup component add rust-src rust-analyzer rustfmt \
     && SYSROOT="$(rustc --print sysroot)" \
     && rm -r "${SYSROOT}/lib/rustlib/$(rustc --print host-tuple)/lib" \
-        "${SYSROOT}/bin/rustdoc"
+        "${SYSROOT}/bin/rustdoc" \
+    # The base image leaves these writable by everyone.
+    && chmod -R go-w /usr/local/rustup /usr/local/cargo
 
 # Downloads, kept out of the final image's layers.
 FROM debian:trixie-slim AS fetch
@@ -80,7 +82,7 @@ COPY --from=bun-baseline /out/ /usr/local/bin/
 ARG CLANGD_MAJOR=19
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        ca-certificates python3 nodejs npm \
+        ca-certificates python3 nodejs npm tini \
         # clangd needs the C and C++ standard library headers.
         "clangd-${CLANGD_MAJOR}" libc6-dev libstdc++-14-dev \
     # The gateway runs plain `clangd`.
@@ -102,13 +104,13 @@ RUN npm install -g "pyright@${PYRIGHT_VERSION}" \
     && npm cache clean --force
 
 COPY --from=jre /opt/java/openjdk /opt/java/openjdk
-# jdtls writes to its configuration area inside the install directory.
-COPY --from=jdtls --chown=bun:bun /opt/jdtls /opt/jdtls
+# Tools are root's and read-only: one session must not be able to change
+# what the next one runs.
+COPY --from=jdtls /opt/jdtls /opt/jdtls
 COPY --from=dotnet /usr/share/dotnet /opt/dotnet
 COPY --from=dotnet /opt/csharp-ls /opt/csharp-ls
-# Owned by the bun user: cargo and rustup write small lock and cache files.
-COPY --from=rust --chown=bun:bun /usr/local/rustup /opt/rustup
-COPY --from=rust --chown=bun:bun /usr/local/cargo /opt/cargo
+COPY --from=rust /usr/local/rustup /opt/rustup
+COPY --from=rust /usr/local/cargo /opt/cargo
 ENV JAVA_HOME=/opt/java/openjdk \
     DOTNET_ROOT=/opt/dotnet \
     DOTNET_CLI_TELEMETRY_OPTOUT=1 \
@@ -129,9 +131,11 @@ RUN bun install --production --frozen-lockfile
 COPY tsconfig.json ./
 COPY src ./src
 
-USER bun
+# The gateway runs as root only to start each session's language server as an
+# unprivileged user of its own (from this ID up; see src/isolation.ts).
 ENV PORT=3100 \
-    WORKSPACE_ROOT=/tmp/lsp-sessions
+    WORKSPACE_ROOT=/tmp/lsp-sessions \
+    SESSION_UID_BASE=20000
 EXPOSE 3100
 
 # Check every 2s while starting, so a deploy goes live as soon as the
@@ -139,4 +143,6 @@ EXPOSE 3100
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --start-interval=2s \
     CMD bun -e "fetch('http://localhost:3100/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
+# tini collects the helper processes that language servers leave behind.
+ENTRYPOINT ["tini", "--"]
 CMD ["bun", "src/index.ts"]

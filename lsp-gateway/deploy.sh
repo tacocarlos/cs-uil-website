@@ -87,6 +87,10 @@ start_container() {
     docker run -d --name "$CONTAINER" --restart unless-stopped \
         -p "$HOST_PORT:3100" \
         --memory "$MEMORY" \
+        --cap-drop ALL \
+        --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER \
+        --cap-add KILL --cap-add SETGID --cap-add SETUID \
+        --security-opt no-new-privileges \
         --env-file "$ENV_FILE" \
         -e PORT=3100 \
         "$1" >/dev/null
