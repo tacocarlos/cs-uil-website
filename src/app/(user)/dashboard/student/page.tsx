@@ -7,6 +7,8 @@ import SettingsSection from "./settings";
 import { MySchools } from "./my-schools";
 import { api } from "~/trpc/server";
 import InProgressProblems from "./in-progress";
+import TopicProgressSection from "./topic-progress";
+import PracticeNext from "./practice-next";
 import SubmittedProblems from "./submitted-problems";
 import Footer from "~/components/global/Footer";
 
@@ -59,6 +61,8 @@ export default async function DashboardPage() {
                             </h2>
                             <SettingsSection />
                         </section>
+                        <PracticeNext />
+                        <TopicProgressSection />
                         <InProgressProblems />
                         <SubmittedProblems />
                     </div>
