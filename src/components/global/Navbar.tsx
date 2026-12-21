@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { signOut, useActiveMember, useSession } from "auth-client";
+import { signOut, useSession } from "auth-client";
+import { api } from "~/trpc/react";
 import { Button } from "../ui/button";
 import { usePathname } from "next/navigation";
 import { signInUrl } from "~/lib/auth/redirect-utils";
@@ -98,9 +99,13 @@ const ACCOUNT_PATHS = ["/dashboard", "/admin", "/join", "/friends", "/rooms"];
 /** The signed-in user (if any) and the links in their Account menu. */
 function useAccount() {
     const { data: session } = useSession();
-    const { data: activeMember } = useActiveMember();
+    // Through tRPC rather than better-auth's get-active-member, which
+    // answers 401 for anyone without an active school.
+    const { data: activeRole } = api.school.activeRole.useQuery(undefined, {
+        enabled: !!session,
+    });
 
-    const links: NavLink[] = isTeacherRole(activeMember?.role)
+    const links: NavLink[] = isTeacherRole(activeRole)
         ? [
               { href: "/dashboard/teacher", label: "Teacher Dashboard" },
               { href: "/dashboard/student", label: "Student Dashboard" },

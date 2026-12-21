@@ -12,8 +12,6 @@ export const ALLOWED_ORGANIZATION_PATHS = new Set([
     "/organization/set-active",
     // The user's schools (school switcher).
     "/organization/list",
-    // The user's role in the active school (navbar's teacher links).
-    "/organization/get-active-member",
 ]);
 
 /** Whether a better-auth endpoint path is refused (see above). */

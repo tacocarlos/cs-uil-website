@@ -58,6 +58,7 @@ const ACCESS: Record<string, Access> = {
     "execute.submitCode": "signed-in",
     // Alerts (notifications): each user's own
     "alert.list": "signed-in",
+    "alert.recent": "signed-in",
     "alert.unreadCount": "signed-in",
     "alert.markRead": "signed-in",
     "alert.dismiss": "signed-in",
@@ -123,6 +124,7 @@ const ACCESS: Record<string, Access> = {
     // School classification: teachers edit their own school, site admins
     // any school
     "school.lookup": "contest-manager",
+    "school.activeRole": "signed-in",
     "school.getMine": "teacher",
     "school.setMyClassification": "teacher",
     "school.regenerateJoinCode": "teacher",

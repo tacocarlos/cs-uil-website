@@ -256,6 +256,14 @@ export const schoolRouter = createTRPCRouter({
             return { name: school.name, alreadyMember: !row?.inserted };
         }),
 
+    /**
+     * The signed-in user's role in their active school (for the navbar's
+     * teacher links), or null without one.
+     */
+    activeRole: protectedProcedure.query(
+        async ({ ctx }) => (await ctx.getActiveMembership())?.role ?? null,
+    ),
+
     /** The signed-in user's schools and their role in each, by name. */
     listMine: protectedProcedure.query(({ ctx }) =>
         db

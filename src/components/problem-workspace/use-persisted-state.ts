@@ -37,6 +37,14 @@ function read(key: string): string | null {
     return memory.get(key) ?? readStorage(key);
 }
 
+/**
+ * Sets a value that `usePersistedState` reads, from outside the hook (e.g.
+ * saving a room's language to the practice page's editor).
+ */
+export function writePersisted(key: string, value: string) {
+    write(key, value);
+}
+
 function write(key: string, value: string) {
     memory.set(key, value);
     writeStorage(key, value);

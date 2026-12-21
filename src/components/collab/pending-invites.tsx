@@ -1,28 +1,17 @@
 "use client";
 
-import { useEffect, useRef } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
-import { useSession } from "auth-client";
 import { Button } from "~/components/ui/button";
-import { api, type RouterOutputs } from "~/trpc/react";
+import { api } from "~/trpc/react";
 
-type Invite = RouterOutputs["collab"]["pendingInvites"][number];
-
-/**
- * How often open tabs check for new room invites. Faster than the
- * notification bell, so "join me" lands while the inviter is waiting;
- * paused while the tab is hidden.
- */
+/** How often the Rooms page refreshes its invites. */
 const INVITE_POLL_MS = 10_000;
 
-const inviteKey = (invite: Invite) =>
-    `${invite.roomId}:${new Date(invite.invitedAt).getTime()}`;
-
 /** Accepts an invite and opens the room. */
-function useAcceptInvite() {
+export function useAcceptInvite() {
     const router = useRouter();
     const utils = api.useUtils();
     return api.collab.respondToInvite.useMutation({
@@ -33,57 +22,6 @@ function useAcceptInvite() {
         },
         onError: (error) => toast.error(error.message),
     });
-}
-
-/**
- * Pops up a toast, with a Join button, when a room invite arrives while
- * the site is open. Invites already waiting on page load are left to the
- * bell and the Rooms page.
- */
-export function InviteToaster() {
-    const { data: session } = useSession();
-    const pathname = usePathname();
-    const utils = api.useUtils();
-    // Stable across renders, unlike the mutation object.
-    const { mutate: acceptInvite } = useAcceptInvite();
-    const invites = api.collab.pendingInvites.useQuery(undefined, {
-        enabled: !!session,
-        refetchInterval: INVITE_POLL_MS,
-    });
-    const seen = useRef<Set<string> | null>(null);
-
-    const data = invites.data;
-    useEffect(() => {
-        if (!data) return;
-        const keys = data.map(inviteKey);
-        if (seen.current === null) {
-            seen.current = new Set(keys);
-            return;
-        }
-        const fresh = data.filter((i) => !seen.current!.has(inviteKey(i)));
-        for (const key of keys) seen.current.add(key);
-        if (fresh.length === 0) return;
-
-        // The bell's badge and an open invite page catch up too.
-        void utils.alert.invalidate();
-        void utils.collab.invitation.invalidate();
-        for (const invite of fresh) {
-            // Already looking at it.
-            if (pathname === `/rooms/${invite.roomId}`) continue;
-            toast(`${invite.inviterName} invited you to a room`, {
-                id: `room-invite-${invite.roomId}`,
-                description: invite.roomName,
-                duration: 20_000,
-                action: {
-                    label: "Join",
-                    onClick: () =>
-                        acceptInvite({ roomId: invite.roomId, accept: true }),
-                },
-            });
-        }
-    }, [data, pathname, utils, acceptInvite]);
-
-    return null;
 }
 
 /** The caller's open room invites, to accept or decline. */
