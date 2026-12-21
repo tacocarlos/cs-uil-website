@@ -9,14 +9,19 @@
 
 import {
     LunaCsUilClient,
+    Difficulty,
     type Competition,
     type Problem as ApiProblem,
     type ShortProblem,
+    type Tag,
+    type TagWithCount,
 } from "@tacocarlos/luna-cs-uil";
 import type { CompetitionLevel } from "~/lib/problems/competition-levels";
+import { asDifficulty } from "~/lib/problems/topics";
 import type { Problem } from "~/server/db/schema/types";
 
-export type { ApiProblem, Competition, ShortProblem };
+export { Difficulty };
+export type { ApiProblem, Competition, ShortProblem, Tag, TagWithCount };
 
 /** Tag applied to every fetch so the entire problem API cache can be
  * invalidated on demand via `revalidateTag(LUNAGHS_CACHE_TAG)`. */
@@ -82,6 +87,11 @@ function filenameFromUrl(url: string | null | undefined): string | null {
 
 export function getAllMinimalProblems(): Promise<ShortProblem[]> {
     return orElse(client.problems.getAllProblems(), []);
+}
+
+/** Every tag, alphabetically by name, with how many problems have it. */
+export function getAllTags(): Promise<TagWithCount[]> {
+    return orElse(client.tags.getAllTags(), []);
 }
 
 /**
@@ -159,6 +169,8 @@ export async function toAppProblem(
         inputFileName: filenameFromUrl(apiProblem.studentDataUrl),
         defaultInputFile: defaultInput || null,
         enabled: true,
+        difficulty: asDifficulty(apiProblem.difficulty),
+        tags: apiProblem.tags.map(({ slug, name }) => ({ slug, name })),
     };
 }
 
@@ -190,6 +202,8 @@ export type PublicApiProblem = Pick<
     | "problemTextUrl"
     | "studentDataUrl"
     | "studentOutputUrl"
+    | "difficulty"
+    | "tags"
 >;
 
 export function toPublicProblem(problem: ApiProblem): PublicApiProblem {
@@ -203,6 +217,8 @@ export function toPublicProblem(problem: ApiProblem): PublicApiProblem {
         problemTextUrl: problem.problemTextUrl,
         studentDataUrl: problem.studentDataUrl,
         studentOutputUrl: problem.studentOutputUrl,
+        difficulty: problem.difficulty,
+        tags: problem.tags,
     };
 }
 

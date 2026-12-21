@@ -9,6 +9,8 @@ import { DEFAULT_MAX_POINTS } from "~/lib/problems/scoring";
 import { autoLabel } from "../../_components/contest-settings";
 import { ContestProblemRow } from "../../_components/contest-problem-row";
 import { ProblemSearchList } from "../../_components/problem-search-list";
+import { DifficultyMix } from "../../_components/difficulty-mix";
+import { DifficultyBadge } from "~/components/problems/topic-badges";
 
 type ContestProblem = NonNullable<
     RouterOutputs["contest"]["getById"]
@@ -35,6 +37,11 @@ export function ProblemsCard({
     const { data: allProblems = [], isLoading: loadingProblems } =
         api.problem.getMinimalProblems.useQuery();
     const [search, setSearch] = useState("");
+    const problemsById = new Map(allProblems.map((p) => [p.id, p]));
+    const contestApiProblems = problems.flatMap((row) => {
+        const found = problemsById.get(row.apiProblemId);
+        return found ? [found] : [];
+    });
 
     const updateProblem = api.contest.updateProblem.useMutation();
     const removeProblem = api.contest.removeProblem.useMutation();
@@ -105,6 +112,7 @@ export function ProblemsCard({
                     </p>
                 ) : (
                     <div className="space-y-2">
+                        <DifficultyMix problems={contestApiProblems} />
                         {problems.map((row) => {
                             const busy =
                                 savingId === row.id || removingId === row.id;
@@ -112,9 +120,12 @@ export function ProblemsCard({
                                 <ContestProblemRow
                                     key={row.id}
                                     title={
-                                        <span className="text-muted-foreground">
-                                            #{row.apiProblemId}
-                                        </span>
+                                        <ProblemTitle
+                                            id={row.apiProblemId}
+                                            problem={problemsById.get(
+                                                row.apiProblemId,
+                                            )}
+                                        />
                                     }
                                     label={row.label}
                                     maxPoints={row.maxPoints}
@@ -182,5 +193,23 @@ export function ProblemsCard({
                 </div>
             </CardContent>
         </Card>
+    );
+}
+
+/** The problem's name and difficulty once the problem list loads. */
+function ProblemTitle({ id, problem }: { id: number; problem?: ShortProblem }) {
+    return (
+        <span className="flex items-center gap-2">
+            <span className="truncate">
+                <span className="text-muted-foreground mr-2 text-xs">
+                    #{id}
+                </span>
+                {problem?.name}
+            </span>
+            <DifficultyBadge
+                difficulty={problem?.difficulty}
+                className="text-[10px]"
+            />
+        </span>
     );
 }

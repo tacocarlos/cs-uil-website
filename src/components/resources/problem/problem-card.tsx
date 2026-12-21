@@ -37,6 +37,7 @@ import {
     COMPETITION_LEVEL_LABELS,
 } from "~/lib/problems/competition-levels";
 import { useProblemProgress } from "./use-problem-progress";
+import { DifficultyBadge, TagBadges } from "~/components/problems/topic-badges";
 
 // ── Preview modal ─────────────────────────────────────────────────────────────
 
@@ -103,8 +104,14 @@ function ProblemPreviewModal({
                                     {problem.programName}
                                 </Badge>
                             )}
+                            <DifficultyBadge difficulty={problem.difficulty} />
                         </div>
                     </div>
+                    {problem.tags.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                            <TagBadges tags={problem.tags} />
+                        </div>
+                    )}
 
                     {!mostRecentSubmission && started && (
                         <div className="mt-2">
@@ -255,10 +262,23 @@ export function ProblemCard({ problem }: { problem: Problem }) {
                                 {problem.programName}
                             </Badge>
                         )}
+                        <DifficultyBadge
+                            difficulty={problem.difficulty}
+                            className="text-xs"
+                        />
                     </div>
                     <CardTitle className="mt-1 text-base leading-snug">
                         {problem.problemName}
                     </CardTitle>
+                    {problem.tags.length > 0 && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                            <TagBadges
+                                tags={problem.tags}
+                                max={3}
+                                className="text-xs"
+                            />
+                        </div>
+                    )}
                 </CardHeader>
 
                 <CardContent className="flex-1 pb-2">

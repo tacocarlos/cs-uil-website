@@ -7,6 +7,7 @@ import { api } from "~/trpc/react";
 import type { ShortProblem } from "~/lib/api/lunaghs";
 import { Button } from "~/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
+import { DifficultyBadge, TagBadges } from "~/components/problems/topic-badges";
 
 /** Description and sample I/O for a problem, with an "Add to contest" button. */
 export function ProblemPreview({
@@ -29,6 +30,16 @@ export function ProblemPreview({
                         <h3 className="mt-0.5 text-sm leading-snug font-semibold">
                             {problem.name}
                         </h3>
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                            <DifficultyBadge
+                                difficulty={problem.difficulty}
+                                className="text-xs"
+                            />
+                            <TagBadges
+                                tags={problem.tags}
+                                className="text-xs"
+                            />
+                        </div>
                         {isAdded && (
                             <p className="text-success mt-1 text-xs font-medium">
                                 ✓ Already added to this contest
