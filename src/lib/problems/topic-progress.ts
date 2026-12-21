@@ -81,8 +81,8 @@ export const MIN_TOPIC_SIZE = 3;
 
 export interface Suggestions<P extends TopicProblem> {
     /**
-     * The easiest difficulty they haven't solved half of yet, or null if
-     * nothing's left to suggest.
+     * The difficulty of what they've solved (see `practiceLevel`), moved to
+     * the nearest one with problems left; null if nothing's left.
      */
     level: Difficulty | null;
     /** How many problems at `level` they've solved. */
@@ -98,6 +98,36 @@ const rank = (d: unknown) => {
     const found = asDifficulty(d);
     return found ? DIFFICULTIES.indexOf(found) : -1;
 };
+
+/**
+ * The difficulty to practice at: the average difficulty of the problems
+ * they've solved, one harder once they've solved half of that one.
+ * Beginners start at the easiest. Going by what they've solved, rather than
+ * the easiest unfinished difficulty, doesn't send students who skipped the
+ * easy problems back to them.
+ */
+export function practiceLevel(
+    problems: readonly TopicProblem[],
+    progress: Progress,
+): Difficulty {
+    const solvedRanks = problems
+        .filter((p) => solved(progress, p.id))
+        .map((p) => rank(p.difficulty))
+        .filter((r) => r >= 0);
+    if (solvedRanks.length === 0) return DIFFICULTIES[0];
+
+    const average =
+        solvedRanks.reduce((sum, r) => sum + r, 0) / solvedRanks.length;
+    const base = DIFFICULTIES[Math.round(average)]!;
+    const tally = topicProgress(
+        problems.filter((p) => asDifficulty(p.difficulty) === base),
+        progress,
+    ).overall;
+    const next = DIFFICULTIES.indexOf(base) + 1;
+    return tally.solved * 2 >= tally.total && next < DIFFICULTIES.length
+        ? DIFFICULTIES[next]!
+        : base;
+}
 
 /**
  * What to practice next: problems at their level, and problems in their
@@ -129,15 +159,15 @@ export function suggestProblems<P extends TopicProblem>(
     const hasCandidate = (d: Difficulty) =>
         rated.some((p) => asDifficulty(p.difficulty) === d);
 
-    // The easiest difficulty under half solved, moving up past any with
-    // nothing left to suggest; failing that, the hardest with something.
-    const underHalf = stats.byDifficulty.find(
-        (t) => t.solved * 2 < t.total && hasCandidate(t.difficulty),
-    );
+    // Their level, or the nearest with problems left, harder on ties.
+    const target = DIFFICULTIES.indexOf(practiceLevel(problems, progress));
     const level =
-        underHalf?.difficulty ??
-        [...DIFFICULTIES].reverse().find(hasCandidate) ??
-        null;
+        DIFFICULTIES.filter(hasCandidate).sort(
+            (a, b) =>
+                Math.abs(DIFFICULTIES.indexOf(a) - target) -
+                    Math.abs(DIFFICULTIES.indexOf(b) - target) ||
+                DIFFICULTIES.indexOf(b) - DIFFICULTIES.indexOf(a),
+        )[0] ?? null;
     const levelRank = level ? DIFFICULTIES.indexOf(level) : 0;
 
     const levelPicks = level

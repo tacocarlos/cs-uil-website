@@ -130,7 +130,7 @@ export default function PracticeNext() {
                             title={`At your level: ${DIFFICULTY_LABELS[suggestions.level]}`}
                             detail={
                                 suggestions.levelTally
-                                    ? `The easiest difficulty you haven't mostly finished, with ${suggestions.levelTally.solved} of ${suggestions.levelTally.total} solved.`
+                                    ? `Based on the problems you've solved. ${suggestions.levelTally.solved} of ${suggestions.levelTally.total} solved at this level.`
                                     : "Problems at your level."
                             }
                             href={pastProblemsHref({

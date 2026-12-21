@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Submission } from "~/server/db/schema/submission";
 import {
+    practiceLevel,
     suggestProblems,
     topicProgress,
     type Progress,
@@ -50,6 +51,44 @@ describe("topicProgress", () => {
     });
 });
 
+describe("practiceLevel", () => {
+    test("is the easiest for beginners", () => {
+        expect(practiceLevel([problem(1, "hard")], {})).toBe("trivial");
+    });
+
+    test("doesn't send students who skipped the easy problems back", () => {
+        const problems = [
+            ...[1, 2, 3, 4].map((id) => problem(id, "trivial")),
+            ...[10, 11, 12, 13].map((id) => problem(id, "easy")),
+            ...[20, 21, 22, 23, 24].map((id) => problem(id, "medium")),
+            problem(30, "hard"),
+        ];
+        // Easy, medium, medium: averages medium, 2 of 5 solved.
+        expect(
+            practiceLevel(problems, {
+                10: accepted,
+                20: accepted,
+                21: accepted,
+            }),
+        ).toBe("medium");
+    });
+
+    test("steps up after solving half of a difficulty", () => {
+        const problems = [
+            problem(1, "easy"),
+            problem(2, "easy"),
+            problem(3, "medium"),
+        ];
+        expect(practiceLevel(problems, { 1: accepted })).toBe("medium");
+    });
+
+    test("never goes past the hardest", () => {
+        expect(practiceLevel([problem(1, "hard")], { 1: accepted })).toBe(
+            "hard",
+        );
+    });
+});
+
 describe("suggestProblems", () => {
     const ids = (ps: TopicProblem[]) => ps.map((p) => p.id);
 
@@ -83,8 +122,8 @@ describe("suggestProblems", () => {
             problem(2, "trivial"),
             problem(3, "medium"),
         ];
-        // Both trivial problems submitted but not solved: under half
-        // solved, but nothing new to suggest there.
+        // Both trivial problems submitted but not solved: nothing new to
+        // suggest there, and easy has none at all.
         const result = suggestProblems(problems, { 1: rejected, 2: rejected });
         expect(result.level).toBe("medium");
     });
@@ -115,11 +154,11 @@ describe("suggestProblems", () => {
         });
 
         const more = [...problems, problem(3, "medium"), problem(4, "medium")];
-        // Medium is 1 of 3 solved, so under half: medium.
+        // Averages medium, 1 of 3 solved: medium.
         expect(suggestProblems(more, { 1: accepted, 2: accepted }).level).toBe(
             "medium",
         );
-        // Everything at least half solved: the hardest with problems left.
+        // Half of medium solved, so hard, but no hard left: medium.
         expect(
             suggestProblems(more, { 1: accepted, 2: accepted, 3: accepted })
                 .level,
@@ -143,7 +182,7 @@ describe("suggestProblems", () => {
         ];
         const result = suggestProblems(
             problems,
-            // Trivial 1 of 2 solved, so on to easy.
+            // Mostly easy solved, 2 of 5 of those: easy.
             { 1: accepted, 2: accepted, 4: accepted },
             2,
         );
