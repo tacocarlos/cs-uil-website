@@ -25,9 +25,10 @@ import { useTestIO } from "~/components/problem-workspace/use-test-io";
 import { StartRoomButton } from "~/components/collab/start-room-button";
 import PastSubmissions from "./components/past-submissions";
 import { LocalWhiteboard } from "~/components/whiteboard/lazy-whiteboard";
+import { WorkspaceSkeleton } from "~/components/problem-workspace/workspace-skeleton";
 
 export default function PageCore({ problem }: { problem: Problem }) {
-    const { data: session } = useSession();
+    const { data: session, isPending: sessionPending } = useSession();
 
     const storagePrefix = `problem-${problem.id}`;
     const codeEditor = useCodeEditor(storagePrefix);
@@ -64,6 +65,8 @@ export default function PageCore({ problem }: { problem: Problem }) {
         });
     }
 
+    // The session starts empty while it loads; that isn't signed out.
+    if (sessionPending) return <WorkspaceSkeleton />;
     if (session === null) return null;
 
     return (
