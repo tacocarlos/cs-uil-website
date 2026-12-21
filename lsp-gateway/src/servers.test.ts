@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
+    answerServerRequest,
     clangFormatStyle,
-    configurationResponse,
     formattingFiles,
     projectFiles,
     rustfmtConfig,
@@ -63,7 +63,7 @@ describe("rustfmtConfig", () => {
 });
 
 describe("withInitializationOptions", () => {
-    test("merges rust-analyzer options into initialize", () => {
+    test("sets rust-analyzer's options, replacing any given", () => {
         const message = withInitializationOptions("rust", {
             id: 0,
             method: "initialize",
@@ -74,10 +74,10 @@ describe("withInitializationOptions", () => {
         });
         expect(message.params.rootUri).toBe("file:///workspace");
         expect(message.params.initializationOptions).toMatchObject({
-            a: 1,
             checkOnSave: false,
             procMacro: { enable: false },
         });
+        expect(message.params.initializationOptions).not.toHaveProperty("a");
     });
 
     test("leaves other messages and servers alone", () => {
@@ -88,7 +88,7 @@ describe("withInitializationOptions", () => {
     });
 });
 
-describe("configurationResponse", () => {
+describe("answerServerRequest", () => {
     const request = (items: { section?: string }[]) => ({
         jsonrpc: "2.0",
         id: 3,
@@ -98,7 +98,7 @@ describe("configurationResponse", () => {
 
     test("answers csharp-ls with formatting options enabled", () => {
         expect(
-            configurationResponse(
+            answerServerRequest(
                 "csharp",
                 request([
                     { section: "csharp" },
@@ -113,16 +113,34 @@ describe("configurationResponse", () => {
         });
     });
 
-    test("passes through other servers and messages", () => {
-        expect(configurationResponse("java", request([{}]))).toBeUndefined();
+    test("answers other servers with defaults", () => {
+        expect(answerServerRequest("java", request([{}, {}]))?.result).toEqual([
+            null,
+            null,
+        ]);
+    });
+
+    test("acknowledges other requests", () => {
         expect(
-            configurationResponse("csharp", { method: "window/logMessage" }),
-        ).toBeUndefined();
+            answerServerRequest("java", {
+                id: "a",
+                method: "client/registerCapability",
+            }),
+        ).toEqual({ jsonrpc: "2.0", id: "a", result: null });
+    });
+
+    test("leaves notifications and answers to the browser", () => {
+        for (const message of [
+            { method: "window/logMessage" },
+            { id: 1, result: {} },
+        ]) {
+            expect(answerServerRequest("csharp", message)).toBeUndefined();
+        }
     });
 });
 
 describe("new language servers", () => {
-    const dirs = { session: "/s", project: "/s/project" };
+    const dirs = { state: "/s/state", project: "/s/project" };
 
     test.each(["javascript", "typescript", "rust", "csharp"])(
         "%s has a command and project files",

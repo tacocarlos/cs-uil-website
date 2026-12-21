@@ -4,9 +4,8 @@
  * `src/lib/lsp/servers.ts`.
  *
  * Each session gets a directory with a `project/` folder (the workspace the
- * editor's files live in) and room beside it for server state. In commands,
- * `{project}` is replaced with the project folder and `{session}` with the
- * session directory. Override any command with `LSP_COMMAND_<ID>`
+ * editor's files live in) and a `state/` folder for server state. In
+ * commands, `{project}` and `{session}` are replaced with those folders. Override any command with `LSP_COMMAND_<ID>`
  * (space-separated), e.g. `LSP_COMMAND_JAVA="jdtls -data {session}/jdtls"`.
  *
  * Language levels are pinned to what Judge0 compiles with, so students
@@ -28,6 +27,9 @@ const DEFAULT_COMMANDS: Record<string, string[]> = {
         "--jvm-arg=-Xmx512m",
         "-data",
         "{session}/jdtls-data",
+        // Its install directory is read-only.
+        "-configuration",
+        "{session}/jdtls-config",
     ],
     python: ["pyright-langserver", "--stdio"],
     // Serves both C and C++; the document's languageId tells them apart.
@@ -49,7 +51,7 @@ const DEFAULT_COMMANDS: Record<string, string[]> = {
 };
 
 /**
- * `initializationOptions` merged into the editor's `initialize` request, for
+ * `initializationOptions` added to the editor's `initialize` request, for
  * servers configured that way rather than by files.
  */
 const INITIALIZATION_OPTIONS: Record<string, Record<string, unknown>> = {
@@ -240,8 +242,9 @@ hard_tabs = ${!insertSpaces}
 }
 
 /**
- * `message` with the server's `initializationOptions` merged in, if it's the
+ * `message` with the server's `initializationOptions`, if it's the
  * `initialize` request and the server has any. Otherwise `message` as is.
+ * Replaces any the message has: some options name programs to run.
  */
 export function withInitializationOptions<T extends { method?: string }>(
     id: string,
@@ -250,23 +253,14 @@ export function withInitializationOptions<T extends { method?: string }>(
     const options = INITIALIZATION_OPTIONS[id];
     if (!options || message.method !== "initialize") return message;
     const params = (message as { params?: Record<string, unknown> }).params;
-    const existing = params?.initializationOptions;
     return {
         ...message,
-        params: {
-            ...params,
-            initializationOptions: {
-                ...(typeof existing === "object" && existing !== null
-                    ? existing
-                    : {}),
-                ...options,
-            },
-        },
+        params: { ...params, initializationOptions: options },
     };
 }
 
 // Settings the gateway returns for a server's workspace/configuration
-// requests, instead of passing them to the browser (which answers null).
+// requests; anything else is null ("use your default").
 // csharp-ls fails on a null section and then ignores the editor's
 // formatting options, always indenting with 4 spaces.
 const WORKSPACE_SETTINGS: Record<string, Record<string, unknown>> = {
@@ -284,31 +278,36 @@ function settingAt(settings: Record<string, unknown>, section?: string) {
 }
 
 /**
- * If `message` is a workspace/configuration request the gateway answers
- * for this server, returns the response to send back to the server.
+ * If `message` is a request from the server, returns the gateway's answer.
+ * The browser never answers: settings can name programs to run. Requests
+ * other than workspace/configuration (registerCapability, progress…) only
+ * need an acknowledgement.
  */
-export function configurationResponse(
+export function answerServerRequest(
     id: string,
     message: unknown,
-): { jsonrpc: "2.0"; id: number | string; result: unknown[] } | undefined {
-    const settings = WORKSPACE_SETTINGS[id];
+): { jsonrpc: "2.0"; id: number | string; result: unknown } | undefined {
     const request = message as {
-        id?: number | string;
+        id?: number | string | null;
         method?: string;
         params?: { items?: { section?: string }[] };
     };
     if (
-        !settings ||
-        request.method !== "workspace/configuration" ||
-        request.id === undefined
+        request.method === undefined ||
+        request.id === undefined ||
+        request.id === null
     )
         return undefined;
+    const settings = WORKSPACE_SETTINGS[id];
     return {
         jsonrpc: "2.0",
         id: request.id,
-        result: (request.params?.items ?? []).map((item) =>
-            settingAt(settings, item.section),
-        ),
+        result:
+            request.method === "workspace/configuration"
+                ? (request.params?.items ?? []).map((item) =>
+                      settings ? settingAt(settings, item.section) : null,
+                  )
+                : null,
     };
 }
 
@@ -320,7 +319,7 @@ export function mirroredFiles(id: string): readonly string[] {
 
 export function serverCommand(
     id: string,
-    dirs: { session: string; project: string },
+    dirs: { state: string; project: string },
 ): string[] | undefined {
     const override = process.env[`LSP_COMMAND_${id.toUpperCase()}`];
     const command = override
@@ -328,7 +327,7 @@ export function serverCommand(
         : DEFAULT_COMMANDS[id];
     return command?.map((part) =>
         part
-            .replaceAll("{session}", dirs.session)
+            .replaceAll("{session}", dirs.state)
             .replaceAll("{project}", dirs.project),
     );
 }

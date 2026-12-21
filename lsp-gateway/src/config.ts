@@ -69,6 +69,14 @@ export function loadConfig() {
         /** Parent directory for per-session scratch workspaces. */
         workspaceRoot: process.env.WORKSPACE_ROOT ?? "/tmp/lsp-sessions",
         /**
+         * Runs each session's language server as its own user, with IDs
+         * from this one up (see isolation.ts). Needs root; unset, servers
+         * share the gateway's user (local development only).
+         */
+        sessionUidBase: process.env.SESSION_UID_BASE
+            ? int("SESSION_UID_BASE", 0)
+            : undefined,
+        /**
          * The website, for collaborative rooms' callbacks (e.g.
          * https://uil.example.com). Unset turns collaborative rooms off.
          */
