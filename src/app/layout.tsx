@@ -4,7 +4,7 @@ import { type Metadata } from "next";
 import Navbar from "~/components/global/Navbar";
 import { TRPCReactProvider } from "~/trpc/react";
 import { Toaster } from "~/components/ui/sonner";
-import { InviteToaster } from "~/components/collab/pending-invites";
+import { AlertToaster } from "~/components/global/alert-toaster";
 import { ThemeProvider } from "~/components/global/theme-provider";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
@@ -27,7 +27,7 @@ export default function RootLayout({
                     <TRPCReactProvider>
                         <Navbar />
                         <main className="min-h-screen">{children}</main>
-                        <InviteToaster />
+                        <AlertToaster />
                     </TRPCReactProvider>
                     <Toaster />
                     <Analytics />

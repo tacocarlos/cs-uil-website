@@ -26,6 +26,12 @@ export const roomRulesSchema = z.object({
     /** LSP autocomplete and diagnostics. */
     codeIntelligence: z.boolean(),
     timeLimitMinutes: z.number().int().min(5).max(600).nullable(),
+    /**
+     * Members may save a copy of the room's code and whiteboard to their
+     * own editor (the host always may). Rooms from before this rule have
+     * no value, which counts as on.
+     */
+    saveCopy: z.boolean().default(true),
 });
 
 export type RoomRules = z.infer<typeof roomRulesSchema>;
@@ -47,6 +53,7 @@ export const PRESETS = {
         resetCode: "host",
         codeIntelligence: true,
         timeLimitMinutes: null,
+        saveCopy: true,
     },
     // For a team in a group contest (not available yet). The contest's
     // own start and end times apply.
@@ -62,6 +69,7 @@ export const PRESETS = {
         resetCode: "host",
         codeIntelligence: true,
         timeLimitMinutes: null,
+        saveCopy: true,
     },
 } as const satisfies Record<Exclude<Ruleset, "custom">, RoomRules>;
 
@@ -101,6 +109,8 @@ export function permissions(rules: RoomRules, isHost: boolean) {
         run: allows(rules.run, isHost),
         changeLanguage: allows(rules.changeLanguage, isHost),
         resetCode: allows(rules.resetCode, isHost),
+        /** Saving a copy of the room's work to their own editor. */
+        saveCopy: isHost || rules.saveCopy !== false,
         /** Removing members and revoking or restoring invites. */
         manageMembers: isHost,
     };
@@ -148,6 +158,7 @@ export const RULE_CHOICES = {
 export const RULE_SWITCHES = {
     shareRuns: "Share identical runs between members",
     codeIntelligence: "Autocomplete and error checking",
+    saveCopy: "Members can save a copy to their editor",
 } as const satisfies { [K in keyof RoomRules]?: string };
 
 export type ChoiceRule = keyof typeof RULE_CHOICES;

@@ -53,3 +53,7 @@ backups/
 
 # Excalidraw fonts, copied in by scripts/copy-excalidraw-assets.mjs
 /public/excalidraw/
+
+# Playwright
+/test-results/
+/playwright-report/

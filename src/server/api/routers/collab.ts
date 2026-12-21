@@ -288,7 +288,8 @@ export const collabRouter = createTRPCRouter({
             id: room.id,
             name: room.name,
             ruleset: room.ruleset,
-            rules: room.rules,
+            // Rooms from before a rule existed get its default.
+            rules: { ...room.rules, saveCopy: room.rules.saveCopy !== false },
             problemId: room.problemId,
             hostId: room.hostId,
             currentHostId: room.currentHostId,

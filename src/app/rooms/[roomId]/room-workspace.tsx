@@ -24,6 +24,7 @@ import { useRunCode } from "~/components/problem-workspace/use-run-code";
 import { useTestIO } from "~/components/problem-workspace/use-test-io";
 import { RoomPresence } from "~/components/collab/room-presence";
 import { RoomSubmissions } from "~/components/collab/room-submissions-list";
+import { useSaveCopy } from "~/components/collab/save-copy-dialog";
 import {
     LazyWhiteboard,
     WHITEBOARD_KEY,
@@ -80,6 +81,21 @@ export default function RoomWorkspace({
     });
     // From live host control, not the possibly stale database copy.
     const can = permissions(room.rules, collab.isHost);
+    const copies = useSaveCopy({
+        doc: collab.shared?.doc ?? null,
+        // A problem room is named after its problem.
+        problem: problem ? { id: problem.id, name: room.name } : null,
+        allowed: can.saveCopy,
+    });
+    // The room was deleted while they were in it: offer to keep the work
+    // (unless they deleted it themselves, and chose then).
+    const copyActions = useRef(copies.actions);
+    copyActions.current = copies.actions;
+    useEffect(() => {
+        if (collab.status === "deleted" && !copyActions.current.isDeleting()) {
+            copyActions.current.offer();
+        }
+    }, [collab.status]);
 
     const utils = api.useUtils();
 
@@ -149,6 +165,7 @@ export default function RoomWorkspace({
                 <Button asChild variant="outline">
                     <Link href="/rooms">Your rooms</Link>
                 </Button>
+                {copies.dialog}
             </Centered>
         );
     }
@@ -178,6 +195,7 @@ export default function RoomWorkspace({
                         host={collab.host}
                         status={collab.status}
                         can={can}
+                        copies={copies.actions}
                     />
                     <EditorOptionsMenu editor={codeEditor} />
                     {can.resetCode && <ResetCodeButton editor={codeEditor} />}
@@ -252,6 +270,7 @@ export default function RoomWorkspace({
             ) : (
                 editorPane
             )}
+            {copies.dialog}
         </div>
     );
 }

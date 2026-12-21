@@ -1,11 +1,14 @@
 import z from "zod";
-import { and, count, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import { createTRPCRouter, protectedProcedure } from "../trpc";
 import { db } from "~/server/db";
 import { alert } from "~/server/db/schema/alerts";
 
 /** How many alerts the bell lists. Older ones stay until dismissed. */
 export const ALERT_LIST_LIMIT = 30;
+
+/** How far back `recent` looks: enough to cover a missed poll or two. */
+const RECENT_MS = 10 * 60 * 1000;
 
 /** The signed-in user's alerts that haven't been dismissed. */
 function mine(userId: string) {
@@ -30,6 +33,30 @@ export const alertRouter = createTRPCRouter({
             .where(mine(ctx.user.id))
             .orderBy(desc(alert.createdAt), desc(alert.id))
             .limit(ALERT_LIST_LIMIT),
+    ),
+
+    /**
+     * Unread alerts from the last few minutes, newest first, for pop-up
+     * notices while the site is open. Polled often, so it stays small.
+     */
+    recent: protectedProcedure.query(({ ctx }) =>
+        db
+            .select({
+                id: alert.id,
+                content: alert.content,
+                redirectUrl: alert.redirectUrl,
+                metadata: alert.metadata,
+            })
+            .from(alert)
+            .where(
+                and(
+                    mine(ctx.user.id),
+                    isNull(alert.readAt),
+                    gt(alert.createdAt, new Date(Date.now() - RECENT_MS)),
+                ),
+            )
+            .orderBy(desc(alert.createdAt), desc(alert.id))
+            .limit(10),
     ),
 
     /** Unread alerts, for the badge on the bell. Polled. */

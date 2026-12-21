@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Copy, Crown, UserPlus } from "lucide-react";
+import { Copy, Crown, Download, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import {
     AlertDialog,
@@ -17,6 +17,7 @@ import {
 } from "~/components/ui/alert-dialog";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import { Label } from "~/components/ui/label";
 import {
     Sheet,
     SheetContent,
@@ -33,10 +34,12 @@ import {
     type RoomPermissions,
     type SwitchRule,
 } from "~/lib/collab/rulesets";
+import { Switch } from "~/components/ui/switch";
 import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/trpc/react";
 import type { CollabStatus } from "./use-collab-document";
 import { colorFor, type Peer } from "./presence";
+import type { SaveCopyActions } from "./save-copy-dialog";
 
 type Room = RouterOutputs["collab"]["get"];
 
@@ -58,6 +61,7 @@ export function RoomPresence({
     host,
     status,
     can,
+    copies,
 }: {
     room: Room;
     me: string;
@@ -66,6 +70,7 @@ export function RoomPresence({
     status: CollabStatus;
     /** From live host control. */
     can: RoomPermissions;
+    copies: SaveCopyActions;
 }) {
     const online = new Set(peers.map((p) => p.userId));
     const label = STATUS_LABELS[status];
@@ -115,6 +120,7 @@ export function RoomPresence({
                         online={online}
                         host={host}
                         can={can}
+                        copies={copies}
                     />
                 </SheetContent>
             </Sheet>
@@ -157,12 +163,14 @@ function MembersPanel({
     online,
     host,
     can,
+    copies,
 }: {
     room: Room;
     me: string;
     online: Set<string>;
     host: string | undefined;
     can: RoomPermissions;
+    copies: SaveCopyActions;
 }) {
     const utils = api.useUtils();
     const refresh = () => utils.collab.get.invalidate({ roomId: room.id });
@@ -301,7 +309,15 @@ function MembersPanel({
                 <RulesSummary rules={room.rules} />
             </Section>
 
-            <LeaveOrDelete room={room} me={me} />
+            <div className="flex flex-col gap-2">
+                {copies.allowed && (
+                    <Button variant="outline" onClick={() => copies.offer()}>
+                        <Download />
+                        Save a copy to my editor
+                    </Button>
+                )}
+                <LeaveOrDelete room={room} me={me} copies={copies} />
+            </div>
         </div>
     );
 }
@@ -380,15 +396,28 @@ function RulesSummary({ rules }: { rules: Room["rules"] }) {
 }
 
 /** Leave the room, or delete it for everyone if you started it. */
-function LeaveOrDelete({ room, me }: { room: Room; me: string }) {
+function LeaveOrDelete({
+    room,
+    me,
+    copies,
+}: {
+    room: Room;
+    me: string;
+    copies: SaveCopyActions;
+}) {
     const router = useRouter();
     const utils = api.useUtils();
+    const [keepCopy, setKeepCopy] = useState(true);
     const done = async () => {
         await utils.collab.listMine.invalidate();
         router.push("/rooms");
     };
     const onError = (error: { message: string }) => toast.error(error.message);
-    const leave = api.collab.leave.useMutation({ onSuccess: done, onError });
+    // Leaving offers a copy of the work before going.
+    const leave = api.collab.leave.useMutation({
+        onSuccess: () => copies.offer(() => void done()),
+        onError,
+    });
     const remove = api.collab.delete.useMutation({ onSuccess: done, onError });
     const isCreator = room.hostId === me;
 
@@ -397,7 +426,25 @@ function LeaveOrDelete({ room, me }: { room: Room; me: string }) {
             title="Delete this room?"
             description="Everyone is disconnected, and the room and its code are deleted. Submissions already made still count."
             action="Delete room"
-            onConfirm={() => remove.mutate({ roomId: room.id })}
+            onConfirm={async () => {
+                copies.markDeleting();
+                if (copies.allowed && keepCopy) await copies.saveNow();
+                remove.mutate({ roomId: room.id });
+            }}
+            extra={
+                copies.allowed && (
+                    <div className="flex items-center justify-between gap-4">
+                        <Label htmlFor="delete-keep-copy">
+                            Save a copy to my editor
+                        </Label>
+                        <Switch
+                            id="delete-keep-copy"
+                            checked={keepCopy}
+                            onCheckedChange={setKeepCopy}
+                        />
+                    </div>
+                )
+            }
         >
             <Button variant="destructive" disabled={remove.isPending}>
                 Delete room
@@ -422,12 +469,15 @@ function Confirm({
     description,
     action,
     onConfirm,
+    extra,
     children,
 }: {
     title: string;
     description: string;
     action: string;
-    onConfirm: () => void;
+    onConfirm: () => void | Promise<void>;
+    /** More choices, under the description. */
+    extra?: ReactNode;
     children: ReactNode;
 }) {
     return (
@@ -440,9 +490,10 @@ function Confirm({
                         {description}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
+                {extra}
                 <AlertDialogFooter>
                     <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction onClick={onConfirm}>
+                    <AlertDialogAction onClick={() => void onConfirm()}>
                         {action}
                     </AlertDialogAction>
                 </AlertDialogFooter>
