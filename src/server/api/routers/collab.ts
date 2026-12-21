@@ -21,6 +21,11 @@ import { maybeDeleteInactiveRooms } from "~/server/collab-retention";
 import { findUserByIdentifier } from "~/server/users";
 import { areFriends } from "~/server/friends";
 import {
+    decideLinkJoin,
+    newJoinCode,
+    sameJoinCode,
+} from "~/server/collab-links";
+import {
     getRoomSubmission,
     listRoomSubmissions,
     submitInRoom,
@@ -78,6 +83,50 @@ async function friendById(me: string, userId: string) {
         .where(eq(user.id, userId));
     return found;
 }
+
+/**
+ * What opening `roomId`'s join link with `code` would do for `userId`, and
+ * the room. Wrong codes look the same as missing rooms.
+ */
+async function linkJoinState(roomId: string, code: string, userId: string) {
+    const [room] = await db
+        .select()
+        .from(collabRoom)
+        .where(eq(collabRoom.id, roomId));
+    if (!room) return { outcome: "invalid" as const, room: undefined };
+
+    const [[member], [invite], members] = await Promise.all([
+        db
+            .select({ userId: collabMember.userId })
+            .from(collabMember)
+            .where(
+                and(
+                    eq(collabMember.roomId, roomId),
+                    eq(collabMember.userId, userId),
+                ),
+            ),
+        db
+            .select({ status: collabInvite.status })
+            .from(collabInvite)
+            .where(
+                and(
+                    eq(collabInvite.roomId, roomId),
+                    eq(collabInvite.userId, userId),
+                ),
+            ),
+        memberCount(roomId),
+    ]);
+    const outcome = decideLinkJoin({
+        rules: room.rules,
+        codeMatches: sameJoinCode(room.joinCode, code),
+        isMember: !!member,
+        inviteStatus: invite?.status,
+        memberCount: members,
+    });
+    return { outcome, room: outcome === "invalid" ? undefined : room };
+}
+
+const linkInput = roomInput.extend({ code: z.string().min(1).max(64) });
 
 /** Hosts remove others (Leave is for themselves), never the room's creator. */
 function ensureRemovable(room: CollabRoom, callerId: string, targetId: string) {
@@ -245,6 +294,11 @@ export const collabRouter = createTRPCRouter({
             currentHostId: room.currentHostId,
             members,
             invites,
+            /** For sharing the join link; null when off or not allowed. */
+            joinCode:
+                can.invite && room.rules.join === "invited"
+                    ? room.joinCode
+                    : null,
             permissions: can,
         };
     }),
@@ -385,6 +439,135 @@ export const collabRouter = createTRPCRouter({
                 });
             await alertInvite(room, invitee.id, ctx.user);
             return { name: invitee.name, status: "invited" as const };
+        }),
+
+    /** The caller's pending invites, newest first. */
+    pendingInvites: protectedProcedure.query(({ ctx }) =>
+        db
+            .select({
+                roomId: collabRoom.id,
+                roomName: collabRoom.name,
+                inviterName: user.name,
+                invitedAt: collabInvite.updatedAt,
+            })
+            .from(collabInvite)
+            .innerJoin(collabRoom, eq(collabRoom.id, collabInvite.roomId))
+            .innerJoin(user, eq(user.id, collabInvite.invitedBy))
+            .where(
+                and(
+                    eq(collabInvite.userId, ctx.user.id),
+                    eq(collabInvite.status, "pending"),
+                ),
+            )
+            .orderBy(desc(collabInvite.updatedAt)),
+    ),
+
+    /**
+     * Turns the room's join link on (or returns the current one), gives it
+     * a new code so old copies stop working, or turns it off. Anyone who
+     * may invite can get the link; only the host can reset or disable it.
+     */
+    joinLink: protectedProcedure
+        .input(
+            roomInput.extend({
+                action: z.enum(["create", "reset", "disable"]),
+            }),
+        )
+        .mutation(async ({ ctx, input }) => {
+            const room = await requireMember(input.roomId, ctx.user.id);
+            const can = permissionsIn(room, ctx.user.id);
+            ensureAllowed(
+                room.rules.join === "invited",
+                "This room is only for its contest team.",
+            );
+            ensureAllowed(can.invite, "Only the host can invite people.");
+            if (input.action === "create" && room.joinCode) {
+                return { code: room.joinCode };
+            }
+            if (input.action !== "create") {
+                ensureAllowed(
+                    can.manageMembers,
+                    "Only the host can change the join link.",
+                );
+            }
+            const code = input.action === "disable" ? null : newJoinCode();
+            await db
+                .update(collabRoom)
+                .set({ joinCode: code })
+                .where(eq(collabRoom.id, room.id));
+            return { code };
+        }),
+
+    /**
+     * What a join link leads to, so the page can ask before joining. Null
+     * for a wrong or reset code, or a missing room.
+     */
+    joinLinkInfo: protectedProcedure
+        .input(linkInput)
+        .query(async ({ ctx, input }) => {
+            const { outcome, room } = await linkJoinState(
+                input.roomId,
+                input.code,
+                ctx.user.id,
+            );
+            if (!room) return null;
+            const [host] = await db
+                .select({ name: user.name })
+                .from(user)
+                .where(eq(user.id, room.hostId));
+            return {
+                outcome,
+                roomName: room.name,
+                hostName: host?.name ?? "Someone",
+            };
+        }),
+
+    /** Joins a room through its join link. */
+    joinByLink: protectedProcedure
+        .input(linkInput)
+        .mutation(async ({ ctx, input }) => {
+            const { outcome, room } = await linkJoinState(
+                input.roomId,
+                input.code,
+                ctx.user.id,
+            );
+            if (!room) {
+                throw new TRPCError({
+                    code: "NOT_FOUND",
+                    message: "This join link no longer works.",
+                });
+            }
+            ensureAllowed(
+                outcome !== "removed",
+                "The host removed you from this room.",
+            );
+            if (outcome === "full") {
+                throw new TRPCError({
+                    code: "CONFLICT",
+                    message: "The room is full.",
+                });
+            }
+            if (outcome === "join") {
+                await db.transaction(async (tx) => {
+                    await tx
+                        .insert(collabMember)
+                        .values({ roomId: room.id, userId: ctx.user.id })
+                        .onConflictDoNothing();
+                    // An open invite is answered too.
+                    await tx
+                        .update(collabInvite)
+                        .set({ status: "accepted" })
+                        .where(
+                            and(
+                                eq(collabInvite.roomId, room.id),
+                                eq(collabInvite.userId, ctx.user.id),
+                                eq(collabInvite.status, "pending"),
+                            ),
+                        );
+                });
+                await hideInviteAlerts(room.id, ctx.user.id);
+            }
+            return { roomId: room.id };
         }),
 
     /** Accepts or declines the caller's pending invite to a room. */

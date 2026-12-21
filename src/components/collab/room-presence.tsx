@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Crown, UserPlus } from "lucide-react";
+import { Copy, Crown, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import {
     AlertDialog,
@@ -187,6 +187,9 @@ function MembersPanel({
         <div className="flex flex-col gap-6 px-4 pb-6">
             {can.invite && (
                 <>
+                    {room.rules.join === "invited" && (
+                        <JoinLinkSection room={room} can={can} />
+                    )}
                     <InviteFriends room={room} />
                     <InviteForm roomId={room.id} />
                 </>
@@ -300,6 +303,17 @@ function MembersPanel({
 
             <LeaveOrDelete room={room} me={me} />
         </div>
+    );
+}
+
+function LinkSection({ children }: { children: ReactNode }) {
+    return (
+        <section className="flex flex-col gap-2">
+            <h3 className="text-muted-foreground text-xs font-semibold uppercase">
+                Join link
+            </h3>
+            {children}
+        </section>
     );
 }
 
@@ -434,6 +448,117 @@ function Confirm({
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>
+    );
+}
+
+/**
+ * The room's join link: anyone signed in who opens it can join (until the
+ * room is full). The host can reset it, so copies already shared stop
+ * working, or turn it off.
+ */
+function JoinLinkSection({ room, can }: { room: Room; can: RoomPermissions }) {
+    const utils = api.useUtils();
+    const joinLink = api.collab.joinLink.useMutation({
+        onSuccess: async (result, input) => {
+            await utils.collab.get.invalidate({ roomId: room.id });
+            if (input.action === "create" && result.code) {
+                await copy(result.code);
+            } else if (input.action === "reset") {
+                toast("Made a new link. The old one no longer works.");
+            } else if (input.action === "disable") {
+                toast("Turned the join link off.");
+            }
+        },
+        onError: (error) => toast.error(error.message),
+    });
+
+    const urlFor = (code: string) =>
+        `${window.location.origin}/rooms/${room.id}?join=${code}`;
+    async function copy(code: string) {
+        try {
+            await navigator.clipboard.writeText(urlFor(code));
+            toast("Copied the join link.");
+        } catch {
+            toast.error("Couldn't copy. Select the link and copy it instead.");
+        }
+    }
+
+    if (!room.joinCode) {
+        return (
+            <LinkSection>
+                <p className="text-muted-foreground text-xs">
+                    Anyone signed in who opens the link can join, until the room
+                    is full.
+                </p>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    className="self-start"
+                    disabled={joinLink.isPending}
+                    onClick={() =>
+                        joinLink.mutate({ roomId: room.id, action: "create" })
+                    }
+                >
+                    <Copy />
+                    Copy join link
+                </Button>
+            </LinkSection>
+        );
+    }
+
+    const code = room.joinCode;
+    return (
+        <LinkSection>
+            <div className="flex gap-2">
+                <Input
+                    readOnly
+                    value={urlFor(code)}
+                    aria-label="Join link"
+                    onFocus={(e) => e.currentTarget.select()}
+                />
+                <Button
+                    variant="outline"
+                    size="icon"
+                    aria-label="Copy join link"
+                    onClick={() => void copy(code)}
+                >
+                    <Copy />
+                </Button>
+            </div>
+            <p className="text-muted-foreground text-xs">
+                Anyone signed in who opens it can join, until the room is full.
+            </p>
+            {can.manageMembers && (
+                <div className="flex gap-2">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={joinLink.isPending}
+                        onClick={() =>
+                            joinLink.mutate({
+                                roomId: room.id,
+                                action: "reset",
+                            })
+                        }
+                    >
+                        Reset link
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={joinLink.isPending}
+                        onClick={() =>
+                            joinLink.mutate({
+                                roomId: room.id,
+                                action: "disable",
+                            })
+                        }
+                    >
+                        Turn off
+                    </Button>
+                </div>
+            )}
+        </LinkSection>
     );
 }
 

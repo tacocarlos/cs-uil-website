@@ -7,6 +7,7 @@ import { useSession } from "auth-client";
 import { cleanUpLocalCopies } from "~/components/collab/local-copies";
 import { Button } from "~/components/ui/button";
 import { StartRoomDialog } from "~/components/collab/start-room-dialog";
+import { PendingInvites } from "~/components/collab/pending-invites";
 import { RULESET_LABELS } from "~/lib/collab/rulesets";
 import { api } from "~/trpc/react";
 
@@ -50,6 +51,8 @@ export default function RoomsPage() {
                     <Button>New sandbox room</Button>
                 </StartRoomDialog>
             </div>
+
+            <PendingInvites />
 
             {rooms.isLoading ? (
                 <p className="text-muted-foreground text-sm">Loading…</p>

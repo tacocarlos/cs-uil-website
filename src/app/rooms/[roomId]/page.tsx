@@ -5,10 +5,13 @@ import RoomPage from "./room-page";
 
 export default async function Page({
     params,
+    searchParams,
 }: {
     params: Promise<{ roomId: string }>;
+    searchParams: Promise<{ join?: string | string[] }>;
 }) {
     const { roomId } = await params;
+    const { join } = await searchParams;
 
     // The problem being solved, for members of a problem room. Everyone
     // else (signed out, invited, or not in the room) is handled client-side.
@@ -22,5 +25,11 @@ export default async function Page({
         // Not a member (yet): the client shows the invite or an error.
     }
 
-    return <RoomPage roomId={roomId} problem={problem} />;
+    return (
+        <RoomPage
+            roomId={roomId}
+            problem={problem}
+            joinCode={typeof join === "string" ? join : undefined}
+        />
+    );
 }

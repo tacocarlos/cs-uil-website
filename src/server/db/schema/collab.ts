@@ -33,6 +33,11 @@ export const collabRoom = createTable(
          * the gateway resets it, and the room shouldn't vanish with them.
          */
         currentHostId: d.text().notNull(),
+        /**
+         * The secret in the room's join link (`?join=`), which lets anyone
+         * signed in join without an invite. Null while the link is off.
+         */
+        joinCode: d.text(),
         /** The latest snapshot of the shared document (Yjs update). */
         state: bytea(),
         stateUpdatedAt: d.timestamp(),

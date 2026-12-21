@@ -9,13 +9,19 @@ import type { Problem } from "~/server/db/schema/types";
 import { api } from "~/trpc/react";
 import RoomWorkspace from "./room-workspace";
 
-/** Signed-in members get the room; invitees get their invite. */
+/**
+ * Signed-in members get the room; invitees get their invite, and people
+ * with a join link are asked to join.
+ */
 export default function RoomPage({
     roomId,
     problem,
+    joinCode,
 }: {
     roomId: string;
     problem: Problem | null;
+    /** From a join link (`?join=`). */
+    joinCode?: string;
 }) {
     const { data: session, isPending } = useSession();
     const room = api.collab.get.useQuery(
@@ -30,13 +36,25 @@ export default function RoomPage({
             <Centered>
                 <p>Sign in to join this room.</p>
                 <Button asChild>
-                    <Link href="/sign-in">Sign in</Link>
+                    <Link
+                        href={`/sign-in?next=${encodeURIComponent(
+                            joinCode
+                                ? `/rooms/${roomId}?join=${joinCode}`
+                                : `/rooms/${roomId}`,
+                        )}`}
+                    >
+                        Sign in
+                    </Link>
                 </Button>
             </Centered>
         );
     }
     if (room.error?.data?.code === "NOT_FOUND") {
-        return <Invitation roomId={roomId} />;
+        return joinCode ? (
+            <JoinLink roomId={roomId} code={joinCode} />
+        ) : (
+            <Invitation roomId={roomId} />
+        );
     }
     if (room.error) return <Centered>{room.error.message}</Centered>;
     if (!room.data) return <Centered>Loading room…</Centered>;
@@ -103,6 +121,73 @@ function Invitation({ roomId }: { roomId: string }) {
                     }}
                 >
                     Decline
+                </Button>
+            </div>
+        </Centered>
+    );
+}
+
+/** Asks before joining a room through its join link. */
+function JoinLink({ roomId, code }: { roomId: string; code: string }) {
+    const router = useRouter();
+    const utils = api.useUtils();
+    const info = api.collab.joinLinkInfo.useQuery(
+        { roomId, code },
+        { retry: false },
+    );
+    const join = api.collab.joinByLink.useMutation({
+        onError: (error) => toast.error(error.message),
+    });
+
+    if (info.isLoading) return <Centered>Loading…</Centered>;
+    if (!info.data) {
+        return (
+            <Centered>
+                <p>This join link no longer works. Ask for a new one.</p>
+                <Button asChild variant="outline">
+                    <Link href="/rooms">Your rooms</Link>
+                </Button>
+            </Centered>
+        );
+    }
+    const { outcome, roomName, hostName } = info.data;
+    if (outcome === "removed" || outcome === "full") {
+        return (
+            <Centered>
+                <p>
+                    {outcome === "removed"
+                        ? "The host removed you from this room."
+                        : `${roomName} is full.`}
+                </p>
+                <Button asChild variant="outline">
+                    <Link href="/rooms">Your rooms</Link>
+                </Button>
+            </Centered>
+        );
+    }
+
+    return (
+        <Centered>
+            <p>
+                <span className="font-semibold">{hostName}</span> invited you to{" "}
+                <span className="font-semibold">{roomName}</span>.
+            </p>
+            <div className="flex gap-2">
+                <Button
+                    disabled={join.isPending}
+                    onClick={async () => {
+                        await join.mutateAsync({ roomId, code });
+                        await utils.collab.invalidate();
+                        // Drop the code from the address bar; the refresh
+                        // lets the server fetch the problem.
+                        router.replace(`/rooms/${roomId}`);
+                        router.refresh();
+                    }}
+                >
+                    Join
+                </Button>
+                <Button asChild variant="outline">
+                    <Link href="/rooms">Not now</Link>
                 </Button>
             </div>
         </Centered>
