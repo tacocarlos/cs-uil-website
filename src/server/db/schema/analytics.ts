@@ -5,7 +5,7 @@ import createTable, { cascadeFk } from "./createTable";
 
 /**
  * Sign-ups, sign-ins, and sign-outs, for the site admin analytics page.
- * Sessions where a site admin impersonates someone aren't recorded.
+ * Sessions where someone acts as another user aren't recorded.
  */
 export const authEvent = createTable(
     "auth_event",

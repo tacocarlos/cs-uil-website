@@ -11,7 +11,9 @@ import superjson from "superjson";
 import { ZodError } from "zod";
 import { auth } from "auth";
 import { env } from "~/env";
+import { VIEW_ONLY_MESSAGE, VIEW_ONLY_MUTATIONS } from "~/lib/auth/acting";
 import { isSiteAdmin } from "~/lib/auth/roles";
+import { isViewOnly } from "~/server/acting";
 import {
     getActiveMembership,
     isSchoolTeacher,
@@ -117,13 +119,31 @@ const timingMiddleware = t.middleware(async ({ next, path }) => {
 });
 
 /**
+ * Refuses changes while a teacher is viewing the site as a student. On every
+ * procedure, so new mutations are covered without doing anything.
+ */
+const viewOnlyMiddleware = t.middleware(async ({ ctx, type, path, next }) => {
+    if (
+        type === "mutation" &&
+        !VIEW_ONLY_MUTATIONS.has(path) &&
+        ctx.session &&
+        (await isViewOnly(ctx.session.session))
+    ) {
+        throw new TRPCError({ code: "FORBIDDEN", message: VIEW_ONLY_MESSAGE });
+    }
+    return next();
+});
+
+/**
  * Public (unauthenticated) procedure
  *
  * This is the base piece you use to build new queries and mutations on your tRPC API. It does not
  * guarantee that a user querying is authorized, but you can still access user session data if they
  * are logged in.
  */
-export const publicProcedure = t.procedure.use(timingMiddleware);
+export const publicProcedure = t.procedure
+    .use(timingMiddleware)
+    .use(viewOnlyMiddleware);
 
 /**
  * Requires a signed-in user, available as `ctx.user`. Use `ctx.user.id` for

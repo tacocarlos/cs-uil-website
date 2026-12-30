@@ -14,6 +14,7 @@ import {
 } from "drizzle-orm";
 import {
     DEFAULT_ORGANIZATION,
+    isTeacherRole,
     MEMBER_ROLES,
     TEACHER_ROLES,
 } from "~/lib/auth/organizations";
@@ -26,6 +27,7 @@ import {
     teacherProcedure,
 } from "../trpc";
 import { accountLabelSql, userByAccount } from "~/server/accounts";
+import { endActingBy } from "~/server/acting";
 import { db } from "~/server/db";
 import { user } from "~/server/db/schema/auth";
 import { member, organization } from "~/server/db/schema/organization";
@@ -473,6 +475,7 @@ export const schoolRouter = createTRPCRouter({
                     message: "They aren't in that school.",
                 });
             }
+            if (!isTeacherRole(input.role)) await endActingBy(input.userId);
         }),
 
     /** Removes anyone, teachers included, from a school. */
@@ -487,6 +490,7 @@ export const schoolRouter = createTRPCRouter({
                         eq(member.userId, input.userId),
                     ),
                 );
+            await endActingBy(input.userId);
         }),
 
     rename: siteAdminProcedure

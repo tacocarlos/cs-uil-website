@@ -59,7 +59,7 @@ export const session = createTable(
         userId: text("user_id").notNull(),
         /** School the user is currently acting in (organization plugin). */
         activeOrganizationId: text("active_organization_id"),
-        /** Site admin impersonating this session's user (admin plugin). */
+        /** Who is acting as this session's user (act-as-plugin.ts). */
         impersonatedBy: text("impersonated_by"),
     },
     (t) => [cascadeFk("session_user_id_fk", t.userId, user.id)],

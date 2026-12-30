@@ -1,6 +1,7 @@
 import z from "zod";
 import { TRPCError } from "@trpc/server";
 import { APIError } from "better-auth/api";
+import { alias } from "drizzle-orm/pg-core";
 import {
     and,
     asc,
@@ -20,12 +21,17 @@ import { latestAction } from "~/lib/analytics";
 import { TEACHER_ROLES } from "~/lib/auth/organizations";
 import { createTRPCRouter, siteAdminProcedure } from "../trpc";
 import { accountLabelSql } from "~/server/accounts";
+import { endActingBy } from "~/server/acting";
 import { db } from "~/server/db";
+import { actAsLog } from "~/server/db/schema/act-as";
 import { authEvent } from "~/server/db/schema/analytics";
 import { user } from "~/server/db/schema/auth";
 import { member, organization } from "~/server/db/schema/organization";
 
 const USERS_PER_PAGE = 25;
+const ACT_AS_LOG_PER_PAGE = 25;
+
+const actor = alias(user, "actor");
 
 /**
  * Who to list. Teacher and student are school roles (in the chosen school,
@@ -219,6 +225,7 @@ export const adminRouter = createTRPCRouter({
                     },
                 }),
             );
+            await endActingBy(input.userId);
             return { name: banned.name };
         }),
 
@@ -233,5 +240,35 @@ export const adminRouter = createTRPCRouter({
                 }),
             );
             return { name: unbanned.name };
+        }),
+
+    /** Who acted as whom, a page at a time, newest first. */
+    listActAsLog: siteAdminProcedure
+        .input(z.object({ page: z.number().int().min(0).default(0) }))
+        .query(async ({ input: { page } }) => {
+            const [entries, [total]] = await Promise.all([
+                db
+                    .select({
+                        id: actAsLog.id,
+                        actorName: actor.name,
+                        userName: user.name,
+                        viewOnly: actAsLog.viewOnly,
+                        startedAt: actAsLog.startedAt,
+                        expiresAt: actAsLog.expiresAt,
+                        endedAt: actAsLog.endedAt,
+                    })
+                    .from(actAsLog)
+                    .innerJoin(actor, eq(actor.id, actAsLog.actorId))
+                    .innerJoin(user, eq(user.id, actAsLog.userId))
+                    .orderBy(desc(actAsLog.startedAt), desc(actAsLog.id))
+                    .limit(ACT_AS_LOG_PER_PAGE)
+                    .offset(page * ACT_AS_LOG_PER_PAGE),
+                db.select({ n: count() }).from(actAsLog),
+            ]);
+            return {
+                entries,
+                total: total?.n ?? 0,
+                pageSize: ACT_AS_LOG_PER_PAGE,
+            };
         }),
 });

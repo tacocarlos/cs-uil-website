@@ -28,6 +28,7 @@ const ACCESS: Record<string, Access> = {
     "admin.listUsers": "site-admin",
     "admin.banUser": "site-admin",
     "admin.unbanUser": "site-admin",
+    "admin.listActAsLog": "site-admin",
     // Site analytics
     "analytics.summary": "site-admin",
     "analytics.daily": "site-admin",
@@ -145,6 +146,7 @@ const ACCESS: Record<string, Access> = {
     "school.addTeacher": "site-admin",
     // Own account
     "user.getMe": "signed-in",
+    "user.getActing": "signed-in",
     "user.toggleLeaderboardVisibility": "signed-in",
     "user.setGlobalLeaderboardVisibility": "signed-in",
     // Written tests: teachers only, for their own school's students

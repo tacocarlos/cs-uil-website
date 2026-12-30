@@ -22,6 +22,7 @@ import {
 } from "~/lib/auth/usernames";
 import { accessControl, adminPluginRoles } from "~/lib/auth/permissions";
 import { isSiteAdmin } from "~/lib/auth/roles";
+import { actAs } from "~/server/act-as-plugin";
 import { recordActivity, recordAuthEvent } from "~/server/analytics";
 import { db } from "~/server/db";
 import { oauth } from "~/server/oauth";
@@ -86,7 +87,7 @@ export const auth = betterAuth({
             },
         }),
         // User management for site admins: banning (which also signs the
-        // user out everywhere), impersonation, roles. Uses the same `role`
+        // user out everywhere), roles. Uses the same `role`
         // column as the rest of the site, so its roles are ours.
         admin({
             ac: accessControl,
@@ -96,6 +97,9 @@ export const auth = betterAuth({
             bannedUserMessage:
                 "Your account has been suspended. Contact your teacher or a site admin if you think this is a mistake.",
         }),
+        // Site admins using the site as any user, and teachers viewing it
+        // as one of their students.
+        actAs(),
         // Username + password sign-in, for students who can't use Google.
         // These accounts have no real email (src/lib/auth/usernames.ts);
         // they're created by src/app/sign-in/sign-up-action.ts.
@@ -119,6 +123,14 @@ export const auth = betterAuth({
             if (isBlockedAuthPath(ctx.path)) {
                 throw new APIError("NOT_FOUND");
             }
+            // Acting as another user goes through src/server/act-as-plugin.ts
+            // instead, which logs it.
+            if (
+                ctx.path === "/admin/impersonate-user" ||
+                ctx.path === "/admin/stop-impersonating"
+            ) {
+                throw new APIError("NOT_FOUND");
+            }
             // No email sign-in, sign-up, or emails from the browser (see
             // isBlockedEmailPath). Server code (which has no `request`) may
             // still create username accounts through /sign-up/email.
@@ -139,7 +151,7 @@ export const auth = betterAuth({
         }),
         // Every signed-in page load and API call reads the session, so this
         // is where activity is noticed (for the admin analytics page). Not
-        // while a site admin is impersonating the user.
+        // while someone else is acting as the user.
         after: createAuthMiddleware(async (ctx) => {
             if (ctx.path !== "/get-session") return;
             const returned = ctx.context.returned as {
@@ -170,8 +182,10 @@ export const auth = betterAuth({
             create: {
                 // Start each session in the user's earliest current school
                 // (former-student memberships last), so school-scoped pages
-                // work without picking one first.
+                // work without picking one first. A teacher acting as a
+                // student starts in the teacher's school instead.
                 before: async (session) => {
+                    if (session.activeOrganizationId) return;
                     const [first] = await schoolsOf(session.userId, {
                         includeFormer: true,
                     }).limit(1);

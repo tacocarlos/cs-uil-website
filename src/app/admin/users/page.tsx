@@ -8,9 +8,14 @@ export default function AdminUsersPage() {
             <div className="mx-auto max-w-5xl space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <h1 className="text-2xl font-bold">Users</h1>
-                    <Button asChild variant="outline">
-                        <Link href="/admin">Back to site admin</Link>
-                    </Button>
+                    <div className="flex gap-2">
+                        <Button asChild variant="outline">
+                            <Link href="/admin/act-as">Act-as log</Link>
+                        </Button>
+                        <Button asChild variant="outline">
+                            <Link href="/admin">Back to site admin</Link>
+                        </Button>
+                    </div>
                 </div>
                 <UserList />
             </div>
