@@ -10,6 +10,7 @@ import { signInUrl } from "~/lib/auth/redirect-utils";
 import { isTeacherRole } from "~/lib/auth/organizations";
 import { isSiteAdmin } from "~/lib/auth/roles";
 import { SchoolSwitcher } from "./school-switcher";
+import { ActingBanner } from "./act-as";
 import { NotificationBell } from "./notification-bell";
 import { NavigationMenu } from "~/components/ui/navigation-menu";
 import {
@@ -229,7 +230,8 @@ function DesktopNavbar() {
                         <NotificationBell />
                     </NavigationMenuItem>
                 )}
-                {session ? (
+                {/* While acting as someone, the banner's Stop is here instead. */}
+                {session?.session.impersonatedBy ? null : session ? (
                     <NavigationMenuItem>
                         <Button
                             variant="outline"
@@ -381,12 +383,14 @@ export default function Navbar() {
         >
             <div className="container mx-auto px-4">
                 {/* Top bar */}
-                <div className="flex items-center justify-between">
-                    <Link href="/" className="flex items-center">
+                <div className="flex items-center justify-between gap-3">
+                    <Link href="/" className="flex shrink-0 items-center">
                         <span className="text-xl font-bold">
                             CS UIL 2025-2026
                         </span>
                     </Link>
+
+                    <ActingBanner />
 
                     {/* Desktop nav — hidden below md, no layout space reserved */}
                     <div className="hidden md:block">

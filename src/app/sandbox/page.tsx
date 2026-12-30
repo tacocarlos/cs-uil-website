@@ -9,14 +9,13 @@ import {
     ResetCodeButton,
     RunButton,
 } from "~/components/problem-workspace/editor-controls";
+import { draftPrefix } from "~/components/problem-workspace/draft-prefix";
 import { EditorOptionsMenu } from "~/components/problem-workspace/editor-options-menu";
 import { IOPanel } from "~/components/problem-workspace/io-panel";
 import { EditorPane } from "~/components/problem-workspace/layout";
 import { useCodeEditor } from "~/components/problem-workspace/use-code-editor";
 import { useRunCode } from "~/components/problem-workspace/use-run-code";
 import { useTestIO } from "~/components/problem-workspace/use-test-io";
-
-const STORAGE_PREFIX = "sandbox";
 
 /**
  * A scratch editor for quick experiments: one file, stdin in, stdout/stderr
@@ -25,9 +24,28 @@ const STORAGE_PREFIX = "sandbox";
  * students can take them into a room.
  */
 export default function SandboxPage() {
-    const { data: session } = useSession();
-    const codeEditor = useCodeEditor(STORAGE_PREFIX, { lspOnly: true });
-    const io = useTestIO(STORAGE_PREFIX, "");
+    const { data: session, isPending } = useSession();
+    // Whose drafts to show depends on the session.
+    if (isPending) return <div className="h-dvh" />;
+    const storagePrefix = draftPrefix(session, "sandbox");
+    return (
+        <Sandbox
+            key={storagePrefix}
+            storagePrefix={storagePrefix}
+            signedIn={!!session}
+        />
+    );
+}
+
+function Sandbox({
+    storagePrefix,
+    signedIn,
+}: {
+    storagePrefix: string;
+    signedIn: boolean;
+}) {
+    const codeEditor = useCodeEditor(storagePrefix, { lspOnly: true });
+    const io = useTestIO(storagePrefix, "");
     const { run, isRunning } = useRunCode(codeEditor, io);
 
     return (
@@ -41,10 +59,10 @@ export default function SandboxPage() {
                             <LanguageSelect editor={codeEditor} />
                         </div>
                         <EditorOptionsMenu editor={codeEditor} />
-                        {session && (
+                        {signedIn && (
                             <StartRoomButton
                                 editor={codeEditor}
-                                boardName={STORAGE_PREFIX}
+                                boardName={storagePrefix}
                             />
                         )}
                         <ResetCodeButton editor={codeEditor} />
@@ -60,7 +78,7 @@ export default function SandboxPage() {
                 }
                 outputVersion={io.outputVersion}
                 whiteboard={(visible) => (
-                    <LocalWhiteboard name={STORAGE_PREFIX} visible={visible} />
+                    <LocalWhiteboard name={storagePrefix} visible={visible} />
                 )}
                 footer={
                     <>

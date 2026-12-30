@@ -11,9 +11,12 @@ import superjson from "superjson";
 import { ZodError } from "zod";
 import { auth } from "auth";
 import { env } from "~/env";
-import { VIEW_ONLY_MESSAGE, VIEW_ONLY_MUTATIONS } from "~/lib/auth/acting";
+import {
+    PRACTICE_ONLY_MESSAGE,
+    PRACTICE_ONLY_MUTATIONS,
+} from "~/lib/auth/acting";
 import { isSiteAdmin } from "~/lib/auth/roles";
-import { isViewOnly } from "~/server/acting";
+import { isPracticeOnly } from "~/server/acting";
 import {
     getActiveMembership,
     isSchoolTeacher,
@@ -119,20 +122,25 @@ const timingMiddleware = t.middleware(async ({ next, path }) => {
 });
 
 /**
- * Refuses changes while a teacher is viewing the site as a student. On every
- * procedure, so new mutations are covered without doing anything.
+ * Refuses changes, other than solving practice problems, while a teacher is
+ * acting as a student. On every procedure, so new mutations are covered without doing anything.
  */
-const viewOnlyMiddleware = t.middleware(async ({ ctx, type, path, next }) => {
-    if (
-        type === "mutation" &&
-        !VIEW_ONLY_MUTATIONS.has(path) &&
-        ctx.session &&
-        (await isViewOnly(ctx.session.session))
-    ) {
-        throw new TRPCError({ code: "FORBIDDEN", message: VIEW_ONLY_MESSAGE });
-    }
-    return next();
-});
+const practiceOnlyMiddleware = t.middleware(
+    async ({ ctx, type, path, next }) => {
+        if (
+            type === "mutation" &&
+            !PRACTICE_ONLY_MUTATIONS.has(path) &&
+            ctx.session &&
+            (await isPracticeOnly(ctx.session.session))
+        ) {
+            throw new TRPCError({
+                code: "FORBIDDEN",
+                message: PRACTICE_ONLY_MESSAGE,
+            });
+        }
+        return next();
+    },
+);
 
 /**
  * Public (unauthenticated) procedure
@@ -143,7 +151,7 @@ const viewOnlyMiddleware = t.middleware(async ({ ctx, type, path, next }) => {
  */
 export const publicProcedure = t.procedure
     .use(timingMiddleware)
-    .use(viewOnlyMiddleware);
+    .use(practiceOnlyMiddleware);
 
 /**
  * Requires a signed-in user, available as `ctx.user`. Use `ctx.user.id` for

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 import { db } from "~/server/db";
 import {
     createTRPCRouter,
@@ -17,6 +18,8 @@ import {
     judge0ResultSchema,
     runOnJudge0,
 } from "~/lib/problems/execute/judge0";
+import { PRACTICE_ONLY_MESSAGE } from "~/lib/auth/acting";
+import { isPracticeOnly } from "~/server/acting";
 import { ensureAllowed, permissionsIn, requireMember } from "~/server/collab";
 import { cacheRun, cachedRun, runCacheKey } from "~/server/run-cache";
 
@@ -65,6 +68,12 @@ export const executeRouter = createTRPCRouter({
             let problemId = input.problemId;
             let cacheKey: string | undefined;
             if (input.roomId !== undefined) {
+                if (await isPracticeOnly(ctx.session.session)) {
+                    throw new TRPCError({
+                        code: "FORBIDDEN",
+                        message: PRACTICE_ONLY_MESSAGE,
+                    });
+                }
                 const room = await requireMember(input.roomId, ctx.user.id);
                 ensureAllowed(
                     permissionsIn(room, ctx.user.id).run,
@@ -150,6 +159,7 @@ export const executeRouter = createTRPCRouter({
                     isStudentVisible: ctx.user.showSubmissionScores,
                     submittedCode: code,
                     attemptNumber: numSubmissions,
+                    actedById: ctx.session.session.impersonatedBy ?? null,
                 });
             }
 

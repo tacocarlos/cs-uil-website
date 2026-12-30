@@ -1,6 +1,6 @@
 import { createTRPCRouter, protectedProcedure } from "~/server/api/trpc";
 import { z } from "zod";
-import { isViewOnly } from "~/server/acting";
+import { isPracticeOnly } from "~/server/acting";
 import { db } from "~/server/db";
 import { user as userTable } from "~/server/db/schema/auth";
 import { eq } from "drizzle-orm";
@@ -26,7 +26,7 @@ export const userRouter = createTRPCRouter({
         if (!session.impersonatedBy) return null;
         return {
             userName: ctx.user.name,
-            viewOnly: await isViewOnly(session),
+            practiceOnly: await isPracticeOnly(session),
             expiresAt: session.expiresAt,
         };
     }),

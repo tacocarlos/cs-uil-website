@@ -7,6 +7,7 @@ import { db } from "~/server/db";
 import { submission as submissionTable } from "~/server/db/schema/submission";
 import { user as userTable } from "~/server/db/schema/auth";
 import { and, eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { getProblemById } from "~/lib/api/lunaghs";
 import { getCurrentMembership } from "~/server/current-membership";
 import { inSchool, isSchoolTeacher } from "~/server/organizations";
@@ -14,6 +15,8 @@ import { Badge } from "~/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { CodeBlock } from "~/components/code-block";
 import { OverrideForm } from "./override-form";
+
+const actor = alias(userTable, "actor");
 
 export default async function SubmissionDetailPage({
     params,
@@ -42,9 +45,11 @@ export default async function SubmissionDetailPage({
             userName: userTable.name,
             userEmail: accountLabelSql,
             userImage: userTable.image,
+            actedByName: actor.name,
         })
         .from(submissionTable)
         .leftJoin(userTable, eq(submissionTable.userId, userTable.id))
+        .leftJoin(actor, eq(submissionTable.actedById, actor.id))
         // Other schools' submissions look the same as missing ones.
         .where(
             and(
@@ -107,6 +112,15 @@ export default async function SubmissionDetailPage({
                                 <span className="font-medium">Submitted: </span>
                                 {format(row.timeSubmitted, "PPPPpppp")}
                             </p>
+                            {row.actedByName && (
+                                <p>
+                                    <span className="font-medium">
+                                        Made in:{" "}
+                                    </span>
+                                    {row.actedByName}&apos;s session, acting as
+                                    the student
+                                </p>
+                            )}
                             <p>
                                 <span>Attempt: </span>
                                 {row.attemptNumber}

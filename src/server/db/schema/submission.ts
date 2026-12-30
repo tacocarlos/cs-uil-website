@@ -27,6 +27,11 @@ export const submission = createTable(
         collabSubmissionId: d.text(),
         /** Who pressed Submit, for submissions made in a room (often the host). */
         submittedById: d.text(),
+        /**
+         * The teacher or site admin whose session it was made in, while
+         * acting as the student (src/server/act-as-plugin.ts).
+         */
+        actedById: d.text(),
     }),
     (t) => [
         index("problem_idx").on(t.problemId),
@@ -41,6 +46,11 @@ export const submission = createTable(
         foreignKey({
             name: "submission_submitted_by_id_fk",
             columns: [t.submittedById],
+            foreignColumns: [user.id],
+        }).onDelete("set null"),
+        foreignKey({
+            name: "submission_acted_by_id_fk",
+            columns: [t.actedById],
             foreignColumns: [user.id],
         }).onDelete("set null"),
     ],

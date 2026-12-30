@@ -62,10 +62,10 @@ export async function mayActAs(
 }
 
 /**
- * Whether a session may only look, not change anything: someone other than
+ * Whether a session is limited to practice problems: someone other than
  * a site admin is acting as its user. Checks the actor's role as it is now.
  */
-export async function isViewOnly(session: {
+export async function isPracticeOnly(session: {
     impersonatedBy?: string | null;
 }): Promise<boolean> {
     if (!session.impersonatedBy) return false;

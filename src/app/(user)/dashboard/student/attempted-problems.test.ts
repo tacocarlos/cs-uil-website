@@ -21,6 +21,7 @@ function submission(
         attemptNumber: 1,
         collabSubmissionId: null,
         submittedById: null,
+        actedById: null,
     };
 }
 

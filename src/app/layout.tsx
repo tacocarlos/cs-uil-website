@@ -5,7 +5,6 @@ import Navbar from "~/components/global/Navbar";
 import { TRPCReactProvider } from "~/trpc/react";
 import { Toaster } from "~/components/ui/sonner";
 import { AlertToaster } from "~/components/global/alert-toaster";
-import { ActingBanner } from "~/components/global/act-as";
 import { ThemeProvider } from "~/components/global/theme-provider";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
@@ -29,7 +28,6 @@ export default function RootLayout({
                         <Navbar />
                         <main className="min-h-screen">{children}</main>
                         <AlertToaster />
-                        <ActingBanner />
                     </TRPCReactProvider>
                     <Toaster />
                     <Analytics />

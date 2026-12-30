@@ -135,9 +135,9 @@ export function SchoolMembersCard() {
                         Mark students who graduate or leave as former: they drop
                         off the leaderboards, but their scores stay for your
                         written statistics and leaderboard (tick &ldquo;Include
-                        former students&rdquo; there). &ldquo;View as&rdquo;
-                        shows you the site as that student sees it, without
-                        being able to change anything.
+                        former students&rdquo; there). &ldquo;Act as&rdquo;
+                        opens a student&apos;s account so they can solve
+                        practice problems on this computer.
                     </p>
                     {isPending ? (
                         <Skeleton className="h-24 w-full" />
@@ -182,7 +182,6 @@ export function SchoolMembersCard() {
                                                     <ActAsButton
                                                         userId={m.userId}
                                                         name={m.name}
-                                                        label="View as"
                                                     />
                                                 )}
                                             {m.role === "member" && (

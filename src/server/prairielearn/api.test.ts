@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { assertReachableServer, PrairieLearnError } from "./api";
 
+// Some networks take several seconds to say a name doesn't exist.
+const SLOW_DNS = { timeout: 20_000 };
+
 // Tests don't run in development, so the address checks apply.
 describe("assertReachableServer", () => {
     test.each([
@@ -11,7 +14,7 @@ describe("assertReachableServer", () => {
         "https://localhost:3000",
         "https://10.0.0.5",
         "https://pl.invalid",
-    ])("refuses %s", async (serverUrl) => {
+    ])("refuses %s", SLOW_DNS, async (serverUrl) => {
         await expect(assertReachableServer(serverUrl)).rejects.toBeInstanceOf(
             PrairieLearnError,
         );

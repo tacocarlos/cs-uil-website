@@ -22,8 +22,8 @@ import { forgetCopies, localCopyName, rememberOpened } from "./local-copies";
  * - connecting / reconnecting: talking to the gateway (edits still work and
  *   are kept in this browser)
  * - connected: in sync with teammates
- * - unavailable: the gateway isn't configured, or a teacher is viewing the
- *   site as this user
+ * - unavailable: the gateway isn't configured, or a teacher is acting as
+ *   this user
  * - removed, deleted, full, too-many: the room closed this connection
  */
 export type CollabStatus =
@@ -197,7 +197,7 @@ export function useCollabDocument(
                             error.data as { code?: string } | undefined
                         )?.code;
                         if (code === "NOT_FOUND") return "denied" as const;
-                        // A teacher viewing the site as a student.
+                        // A teacher acting as a student.
                         if (code === "FORBIDDEN") return null;
                     }
                     return undefined; // offline, or the site is down: retry

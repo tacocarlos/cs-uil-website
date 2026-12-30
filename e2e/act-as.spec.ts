@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ALICE, cleanUp, signIn } from "./helpers";
+import { ALICE, BEN, cleanUp, marker, replaceCode, signIn } from "./helpers";
 
 const TEACHER = "Dev Teacher";
 const ADMIN = "Admin Test";
@@ -38,17 +38,19 @@ async function sessionOf(page: Page) {
 const banner = (page: Page) =>
     page.getByRole("status").filter({ hasText: "as Dev" });
 
-test("a teacher views the site as a student, without changing anything", async ({
+test("a teacher opens a student's account for practice only", async ({
     browser,
 }) => {
     const page = await signIn(browser, TEACHER);
     const teacherId = (await sessionOf(page))!.user.id;
     await page.goto("/dashboard/teacher");
     await page
-        .getByRole("button", { name: `View as ${ALICE}`, exact: true })
+        .getByRole("button", { name: `Act as ${ALICE}`, exact: true })
         .click();
     await page.waitForURL("**/dashboard/student");
-    await expect(banner(page)).toContainText(`Viewing as ${ALICE} (view only)`);
+    await expect(banner(page)).toContainText(
+        `Acting as ${ALICE} (practice only)`,
+    );
     expect((await sessionOf(page))!.user.name).toBe(ALICE);
 
     // Refused through tRPC, better-auth, and for acting as someone else.
@@ -65,6 +67,91 @@ test("a teacher views the site as a student, without changing anything", async (
     await page.waitForURL("**/dashboard/teacher");
     await expect(banner(page)).toHaveCount(0);
     expect((await sessionOf(page))!.user.name).toBe(TEACHER);
+});
+
+test("each student has their own drafts on the teacher's computer", async ({
+    browser,
+}) => {
+    const page = await signIn(browser, TEACHER);
+    const actAs = async (name: string) => {
+        await page.goto("/dashboard/teacher");
+        await page
+            .getByRole("button", { name: `Act as ${name}`, exact: true })
+            .click();
+        await expect(banner(page)).toContainText(name);
+    };
+    const stop = async () => {
+        await banner(page).getByRole("button", { name: "Stop" }).click();
+        await page.waitForURL("**/dashboard/teacher");
+    };
+    const code = page.locator(".monaco-editor .view-lines");
+    const secret = marker("alice");
+
+    await actAs(ALICE);
+    await page.goto("/sandbox");
+    await replaceCode(page, `# ${secret}`);
+    await expect(code).toContainText(secret);
+    await stop();
+
+    await actAs(BEN);
+    await page.goto("/sandbox");
+    await expect(code).not.toBeEmpty();
+    await expect(code).not.toContainText(secret);
+    await stop();
+
+    await page.goto("/sandbox");
+    await expect(code).not.toBeEmpty();
+    await expect(code).not.toContainText(secret);
+
+    // Still there when the same student comes back.
+    await actAs(ALICE);
+    await page.goto("/sandbox");
+    await expect(code).toContainText(secret);
+    await stop();
+});
+
+test("a student's submission on the teacher's computer is theirs, and labelled", async ({
+    browser,
+}) => {
+    const page = await signIn(browser, TEACHER);
+    await page.goto("/dashboard/teacher");
+    await page
+        .getByRole("button", { name: `Act as ${ALICE}`, exact: true })
+        .click();
+    await expect(banner(page)).toBeVisible();
+
+    // A problem they haven't solved (Submit is off on solved ones).
+    const problemId = await page.evaluate(async () => {
+        const get = async (path: string) =>
+            (
+                (await (await fetch(`/api/trpc/${path}`)).json()) as {
+                    result: { data: { json: unknown } };
+                }
+            ).result.data.json;
+        const problems = (await get("problem.getMinimalProblems")) as {
+            id: number;
+        }[];
+        const progress = (await get(
+            "submission.getMyProblemProgress",
+        )) as Record<number, unknown>;
+        return problems.find((p) => !progress[p.id])!.id;
+    });
+    await page.goto(`/resources/past-problem/${problemId}`);
+    await replaceCode(page, "# not a solution");
+    await page.getByRole("button", { name: /^Run/ }).click();
+    await expect(page.getByText("Program has finished running.")).toBeVisible();
+    await page.getByRole("button", { name: /^Submit/ }).click();
+    await expect(page.getByText(/Submitted Code - /)).toBeVisible();
+
+    await banner(page).getByRole("button", { name: "Stop" }).click();
+    await page.waitForURL("**/dashboard/teacher");
+    const latest = page
+        .getByRole("row")
+        .filter({ hasText: `in ${TEACHER}'s session` })
+        .first();
+    await expect(latest).toContainText(ALICE);
+    await latest.getByRole("link", { name: "View" }).click();
+    await expect(page.getByText(`${TEACHER}'s session`)).toBeVisible();
 });
 
 test("a teacher can't act as a site admin, nor a student as anyone", async ({
@@ -122,7 +209,7 @@ test("signing out while acting as someone signs out completely", async ({
     const page = await signIn(browser, TEACHER);
     await page.goto("/dashboard/teacher");
     await page
-        .getByRole("button", { name: `View as ${ALICE}`, exact: true })
+        .getByRole("button", { name: `Act as ${ALICE}`, exact: true })
         .click();
     await expect(banner(page)).toBeVisible();
     expect((await post(page, "/api/auth/sign-out", {})).status).toBe(200);

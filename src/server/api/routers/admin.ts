@@ -252,7 +252,7 @@ export const adminRouter = createTRPCRouter({
                         id: actAsLog.id,
                         actorName: actor.name,
                         userName: user.name,
-                        viewOnly: actAsLog.viewOnly,
+                        practiceOnly: actAsLog.practiceOnly,
                         startedAt: actAsLog.startedAt,
                         expiresAt: actAsLog.expiresAt,
                         endedAt: actAsLog.endedAt,

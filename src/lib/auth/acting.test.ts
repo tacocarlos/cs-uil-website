@@ -22,7 +22,11 @@ describe("decideActing", () => {
                 actor: teacher,
                 target: { ...student, studentAt: ["other", "school"] },
             }),
-        ).toEqual({ allowed: true, viewOnly: true, organizationId: "school" });
+        ).toEqual({
+            allowed: true,
+            practiceOnly: true,
+            organizationId: "school",
+        });
     });
 
     test("teachers can't act as anyone who isn't a current student", () => {
@@ -51,7 +55,11 @@ describe("decideActing", () => {
                     actor: admin,
                     target: { ...student, ...target },
                 }),
-            ).toEqual({ allowed: true, viewOnly: false, organizationId: null });
+            ).toEqual({
+                allowed: true,
+                practiceOnly: false,
+                organizationId: null,
+            });
         }
     });
 

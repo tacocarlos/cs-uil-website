@@ -4,6 +4,8 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type * as Y from "yjs";
 import { toast } from "sonner";
+import { useSession } from "auth-client";
+import { draftPrefix } from "~/components/problem-workspace/draft-prefix";
 import { Button } from "~/components/ui/button";
 import {
     Dialog,
@@ -42,7 +44,9 @@ export function useSaveCopy({
     allowed: boolean;
 }) {
     const router = useRouter();
+    const { data: session } = useSession();
     const target = copyTarget(problem);
+    const storagePrefix = draftPrefix(session, target.storagePrefix);
     const [offer, setOffer] = useState<{
         copy: RoomCopy;
         then?: () => void;
@@ -52,9 +56,9 @@ export function useSaveCopy({
 
     async function save(copy: RoomCopy, parts: { board: boolean }) {
         try {
-            saveCodeCopy(target.storagePrefix, copy);
+            saveCodeCopy(storagePrefix, copy);
             if (parts.board) {
-                await saveBoardCopy(target.storagePrefix, copy.board);
+                await saveBoardCopy(storagePrefix, copy.board);
             }
             toast(`Saved a copy to ${target.label}.`, {
                 action: {

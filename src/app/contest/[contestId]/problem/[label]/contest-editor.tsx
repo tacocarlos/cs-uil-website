@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { toast } from "sonner";
 import { ArrowLeft, CheckCircle2, XCircle } from "lucide-react";
+import { useSession } from "auth-client";
 import { api } from "~/trpc/react";
 import { Badge } from "~/components/ui/badge";
 import { Countdown } from "~/components/contest/countdown";
@@ -17,6 +18,7 @@ import {
     RunButton,
     SubmitButton,
 } from "~/components/problem-workspace/editor-controls";
+import { draftPrefix } from "~/components/problem-workspace/draft-prefix";
 import { EditorOptionsMenu } from "~/components/problem-workspace/editor-options-menu";
 import { IOPanel } from "~/components/problem-workspace/io-panel";
 import {
@@ -28,6 +30,7 @@ import ProblemStatement from "~/components/problem-workspace/problem-statement";
 import { useCodeEditor } from "~/components/problem-workspace/use-code-editor";
 import { useRunCode } from "~/components/problem-workspace/use-run-code";
 import { useTestIO } from "~/components/problem-workspace/use-test-io";
+import { WorkspaceColumnsSkeleton } from "~/components/problem-workspace/workspace-skeleton";
 
 type BestSubmission = {
     accepted: boolean;
@@ -48,15 +51,35 @@ interface ContestEditorProps {
     msUntilEnd: number;
 }
 
-export default function ContestEditor({
+export default function ContestEditor(props: ContestEditorProps) {
+    const { data: session, isPending } = useSession();
+    // Whose drafts to show depends on the session.
+    if (isPending) {
+        return <WorkspaceColumnsSkeleton className="h-full w-full" />;
+    }
+    const { contestId, apiProblemId } = props.contestProblem;
+    const storagePrefix = draftPrefix(
+        session,
+        `contest-${contestId}-problem-${apiProblemId}`,
+    );
+    return (
+        <ContestWorkspace
+            key={storagePrefix}
+            storagePrefix={storagePrefix}
+            {...props}
+        />
+    );
+}
+
+function ContestWorkspace({
     problem,
     contestProblem,
     contestStatus,
     msUntilEnd,
-}: ContestEditorProps) {
+    storagePrefix,
+}: ContestEditorProps & { storagePrefix: string }) {
     const { contestId, apiProblemId, maxPoints } = contestProblem;
 
-    const storagePrefix = `contest-${contestId}-problem-${apiProblemId}`;
     const codeEditor = useCodeEditor(storagePrefix);
     const io = useTestIO(storagePrefix, problem.defaultInputFile ?? "");
     const { run, isRunning } = useRunCode(codeEditor, io);

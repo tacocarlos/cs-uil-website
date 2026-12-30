@@ -14,10 +14,10 @@ import {
 import z from "zod";
 import {
     ACTING_SECONDS,
-    VIEW_ONLY_AUTH_PATHS,
-    VIEW_ONLY_MESSAGE,
+    PRACTICE_ONLY_AUTH_PATHS,
+    PRACTICE_ONLY_MESSAGE,
 } from "~/lib/auth/acting";
-import { isViewOnly, mayActAs, recordActingEnded } from "~/server/acting";
+import { isPracticeOnly, mayActAs, recordActingEnded } from "~/server/acting";
 import { db } from "~/server/db";
 import { actAsLog } from "~/server/db/schema/act-as";
 
@@ -119,7 +119,7 @@ export const actAs = () =>
                             actorId: own.user.id,
                             userId: target.id,
                             sessionId: session.id,
-                            viewOnly: decision.viewOnly,
+                            practiceOnly: decision.practiceOnly,
                             expiresAt,
                         });
                     } catch (err) {
@@ -146,7 +146,7 @@ export const actAs = () =>
                         { session, user: target },
                         true,
                     );
-                    return ctx.json({ viewOnly: decision.viewOnly });
+                    return ctx.json({ practiceOnly: decision.practiceOnly });
                 },
             ),
             /**
@@ -185,16 +185,18 @@ export const actAs = () =>
             before: [
                 {
                     matcher: (ctx) =>
-                        !!ctx.path && !VIEW_ONLY_AUTH_PATHS.has(ctx.path),
+                        !!ctx.path && !PRACTICE_ONLY_AUTH_PATHS.has(ctx.path),
                     handler: createAuthMiddleware(async (ctx) => {
                         if (!ctx.headers) return;
                         const current = await getSessionFromCtx(ctx);
                         if (
                             current &&
-                            (await isViewOnly(current.session as OurSession))
+                            (await isPracticeOnly(
+                                current.session as OurSession,
+                            ))
                         ) {
                             throw new APIError("FORBIDDEN", {
-                                message: VIEW_ONLY_MESSAGE,
+                                message: PRACTICE_ONLY_MESSAGE,
                             });
                         }
                     }),

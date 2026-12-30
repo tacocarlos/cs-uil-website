@@ -69,8 +69,8 @@ export function ActAsLog() {
                                         <TableCell>{entry.userName}</TableCell>
                                         <TableCell>
                                             <Badge variant="outline">
-                                                {entry.viewOnly
-                                                    ? "View only"
+                                                {entry.practiceOnly
+                                                    ? "Practice only"
                                                     : "Full"}
                                             </Badge>
                                         </TableCell>

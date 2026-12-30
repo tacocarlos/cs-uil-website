@@ -11,6 +11,7 @@ import {
     RunButton,
     SubmitButton,
 } from "~/components/problem-workspace/editor-controls";
+import { draftPrefix } from "~/components/problem-workspace/draft-prefix";
 import { EditorOptionsMenu } from "~/components/problem-workspace/editor-options-menu";
 import { IOPanel } from "~/components/problem-workspace/io-panel";
 import {
@@ -28,9 +29,28 @@ import { LocalWhiteboard } from "~/components/whiteboard/lazy-whiteboard";
 import { WorkspaceSkeleton } from "~/components/problem-workspace/workspace-skeleton";
 
 export default function PageCore({ problem }: { problem: Problem }) {
-    const { data: session, isPending: sessionPending } = useSession();
+    const { data: session, isPending } = useSession();
+    // The session starts empty while it loads; that isn't signed out.
+    if (isPending) return <WorkspaceSkeleton />;
+    if (session === null) return null;
+    const storagePrefix = draftPrefix(session, `problem-${problem.id}`);
+    // Keyed: the editor reads its drafts once, when it mounts.
+    return (
+        <Workspace
+            key={storagePrefix}
+            problem={problem}
+            storagePrefix={storagePrefix}
+        />
+    );
+}
 
-    const storagePrefix = `problem-${problem.id}`;
+function Workspace({
+    problem,
+    storagePrefix,
+}: {
+    problem: Problem;
+    storagePrefix: string;
+}) {
     const codeEditor = useCodeEditor(storagePrefix);
     const io = useTestIO(storagePrefix, problem.defaultInputFile ?? "");
     const { run, isRunning } = useRunCode(codeEditor, io, {
@@ -56,7 +76,7 @@ export default function PageCore({ problem }: { problem: Problem }) {
 
     function submit() {
         const code = codeEditor.getCode();
-        if (code === null || !session) return;
+        if (code === null) return;
         toast("Submitting solution...");
         submitMutation.mutate({
             problemId: problem.id,
@@ -64,10 +84,6 @@ export default function PageCore({ problem }: { problem: Problem }) {
             languageId: codeEditor.language.id,
         });
     }
-
-    // The session starts empty while it loads; that isn't signed out.
-    if (sessionPending) return <WorkspaceSkeleton />;
-    if (session === null) return null;
 
     return (
         <div className="flex h-dvh w-full flex-col pt-16 md:pt-[10vh]">
@@ -104,13 +120,11 @@ export default function PageCore({ problem }: { problem: Problem }) {
                         <>
                             <LanguageSelect editor={codeEditor} />
                             <EditorOptionsMenu editor={codeEditor} />
-                            {session && (
-                                <StartRoomButton
-                                    problemId={problem.id}
-                                    editor={codeEditor}
-                                    boardName={storagePrefix}
-                                />
-                            )}
+                            <StartRoomButton
+                                problemId={problem.id}
+                                editor={codeEditor}
+                                boardName={storagePrefix}
+                            />
                             <ResetCodeButton editor={codeEditor} />
                         </>
                     }

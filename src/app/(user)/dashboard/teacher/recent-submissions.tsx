@@ -71,7 +71,15 @@ export function RecentOrgSubmissions() {
 
                             return (
                                 <TableRow key={s.id}>
-                                    <TableCell>{studentLabel}</TableCell>
+                                    <TableCell>
+                                        {studentLabel}
+                                        {s.actedByName && (
+                                            <div className="text-muted-foreground text-xs">
+                                                in {s.actedByName}&apos;s
+                                                session
+                                            </div>
+                                        )}
+                                    </TableCell>
                                     <TableCell>{problemLabel}</TableCell>
                                     <TableCell>
                                         <span

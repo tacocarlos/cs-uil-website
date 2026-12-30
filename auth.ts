@@ -97,8 +97,8 @@ export const auth = betterAuth({
             bannedUserMessage:
                 "Your account has been suspended. Contact your teacher or a site admin if you think this is a mistake.",
         }),
-        // Site admins using the site as any user, and teachers viewing it
-        // as one of their students.
+        // Site admins using the site as any user, and teachers opening
+        // one of their students' accounts.
         actAs(),
         // Username + password sign-in, for students who can't use Google.
         // These accounts have no real email (src/lib/auth/usernames.ts);

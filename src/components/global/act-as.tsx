@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Eye, UserCog } from "lucide-react";
+import { UserCog } from "lucide-react";
 import { toast } from "sonner";
 import { actAs, useSession } from "auth-client";
 import { Button } from "~/components/ui/button";
@@ -11,12 +11,10 @@ import { api } from "~/trpc/react";
 export function ActAsButton({
     userId,
     name,
-    label = "Act as",
     variant = "ghost",
 }: {
     userId: string;
     name: string;
-    label?: string;
     variant?: "ghost" | "outline";
 }) {
     const [starting, setStarting] = useState(false);
@@ -38,17 +36,18 @@ export function ActAsButton({
             variant={variant}
             size="sm"
             disabled={starting}
-            aria-label={`${label} ${name}`}
+            aria-label={`Act as ${name}`}
             onClick={() => void start()}
         >
-            {starting ? "Switching…" : label}
+            {starting ? "Switching…" : "Act as"}
         </Button>
     );
 }
 
 /**
- * Shown on every page while acting as someone: who, whether changes are
- * possible, and the way back. Goes back by itself when time runs out.
+ * In the navbar while acting as someone: who, whether only
+ * practice problems work, and the way back. Goes back by itself when time runs out.
+ * Not floating over the page, where it would cover the editor's buttons.
  */
 export function ActingBanner() {
     const { data: session } = useSession();
@@ -56,7 +55,7 @@ export function ActingBanner() {
         enabled: !!session?.session.impersonatedBy,
     });
     const [stopping, setStopping] = useState(false);
-    const viewOnly = acting?.viewOnly;
+    const practiceOnly = acting?.practiceOnly;
     const endsAt = acting?.expiresAt.getTime();
 
     const stop = useCallback(async () => {
@@ -70,11 +69,11 @@ export function ActingBanner() {
         window.location.assign(
             !data.restored
                 ? "/sign-in"
-                : viewOnly
+                : practiceOnly
                   ? "/dashboard/teacher"
                   : "/admin/users",
         );
-    }, [viewOnly]);
+    }, [practiceOnly]);
 
     useEffect(() => {
         if (endsAt === undefined) return;
@@ -83,23 +82,24 @@ export function ActingBanner() {
     }, [endsAt, stop]);
 
     if (!acting) return null;
-    const Icon = acting.viewOnly ? Eye : UserCog;
     return (
-        // Above the full-screen editor (z-50).
         <div
             role="status"
-            className="bg-primary text-primary-foreground fixed bottom-4 left-1/2 z-[60] flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full py-2 pr-2 pl-4 text-sm shadow-lg"
+            title={`Acting as ${acting.userName}${acting.practiceOnly ? ": only practice problems and the online editor work" : ""}`}
+            className="bg-primary text-primary-foreground flex min-w-0 items-center gap-2 rounded-full py-1 pr-1 pl-3 text-sm"
         >
-            <Icon className="h-4 w-4 shrink-0" />
-            <span className="min-w-0 truncate">
-                {acting.viewOnly ? "Viewing as " : "Acting as "}
-                <strong>{acting.userName}</strong>
-                {acting.viewOnly && " (view only)"}
+            <UserCog className="h-4 w-4 shrink-0" />
+            {/* Hidden where the navbar has no room for it. */}
+            <span className="hidden min-w-0 truncate sm:inline md:hidden xl:inline">
+                Acting as <strong>{acting.userName}</strong>
+                {acting.practiceOnly && (
+                    <span className="hidden 2xl:inline"> (practice only)</span>
+                )}
             </span>
             <Button
                 size="sm"
                 variant="secondary"
-                className="shrink-0 rounded-full"
+                className="h-7 shrink-0 rounded-full"
                 disabled={stopping}
                 onClick={() => void stop()}
             >

@@ -13,8 +13,8 @@ export const actAsLog = createTable(
         userId: d.text().notNull(),
         /** The temporary session; not a foreign key, since it's deleted. */
         sessionId: d.text().notNull().unique(),
-        /** Teachers can only look; site admins can make changes. */
-        viewOnly: d.boolean().notNull(),
+        /** Teachers can only practice as them; site admins can do anything. */
+        practiceOnly: d.boolean("viewOnly").notNull(),
         startedAt: d.timestamp().defaultNow().notNull(),
         /** When the session ends by itself. */
         expiresAt: d.timestamp().notNull(),

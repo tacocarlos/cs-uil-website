@@ -1,32 +1,36 @@
 /**
- * "Act as": a site admin using the site as any user, or a teacher viewing
- * it as one of their school's current students. The server side is
+ * "Act as": a site admin using the site as any user, or a teacher opening
+ * the account of one of their school's current students, e.g. so the student
+ * can solve problems on the teacher's laptop. The server side is
  * src/server/act-as-plugin.ts. Kept free of server imports so client
  * components can use it.
  */
 
 /** How long acting as someone lasts, at most. */
-export const ACTING_SECONDS = 60 * 60;
+export const ACTING_SECONDS = 3 * 60 * 60;
 
-export const VIEW_ONLY_MESSAGE =
-    "You're only viewing the site as this student. Stop acting as them to make changes.";
+export const PRACTICE_ONLY_MESSAGE =
+    "Only practice problems and the online editor work while a teacher is acting as this student.";
 
 /**
- * The tRPC mutations a view-only session may call: ones that change nothing
- * and only prepare what's on the page. Everything else is refused in
+ * The tRPC mutations a practice-only session may call: solving
+ * practice problems and using the online editor. Everything else is refused in
  * src/server/api/trpc.ts, so new mutations are refused by default.
  */
-export const VIEW_ONLY_MUTATIONS: ReadonlySet<string> = new Set([
+export const PRACTICE_ONLY_MUTATIONS: ReadonlySet<string> = new Set([
     // Mints a token for editor hints.
     "lsp.getSession",
+    // Not in rooms: execute.ts refuses those.
+    "execute.runCode",
+    "execute.submitCode",
 ]);
 
 /**
- * The better-auth endpoints a view-only session may call. Everything else
+ * The better-auth endpoints a practice-only session may call. Everything else
  * (changing the profile, password, linked accounts, or active school) is
  * refused. Not switching schools also keeps a teacher in their own school.
  */
-export const VIEW_ONLY_AUTH_PATHS: ReadonlySet<string> = new Set([
+export const PRACTICE_ONLY_AUTH_PATHS: ReadonlySet<string> = new Set([
     "/get-session",
     "/organization/list",
     "/act-as/stop",
@@ -54,7 +58,7 @@ export type ActingRequest = {
 export type ActingDecision =
     | {
           allowed: true;
-          viewOnly: boolean;
+          practiceOnly: boolean;
           /** School the session is in; null for the user's usual one. */
           organizationId: string | null;
       }
@@ -84,7 +88,7 @@ export function decideActing({ actor, target }: ActingRequest): ActingDecision {
     }
     return {
         allowed: true,
-        viewOnly: !actor.siteAdmin,
+        practiceOnly: !actor.siteAdmin,
         organizationId: actor.siteAdmin ? null : actor.teachesAt,
     };
 }
