@@ -4,6 +4,7 @@ import { useState } from "react";
 import { format, formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
 import { useSession } from "auth-client";
+import { ActAsButton } from "~/components/global/act-as";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
@@ -109,7 +110,16 @@ export function UserDialog({
                 </DialogHeader>
                 <div className="space-y-6">
                     <section className="space-y-3 text-sm">
-                        <RoleBadges user={user} />
+                        <div className="flex items-center justify-between gap-2">
+                            <RoleBadges user={user} />
+                            {!isSelf && !banned && (
+                                <ActAsButton
+                                    userId={user.id}
+                                    name={user.name}
+                                    variant="outline"
+                                />
+                            )}
+                        </div>
                         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
                             <dt className="text-muted-foreground">Joined</dt>
                             <dd>{format(user.createdAt, DATE_TIME)}</dd>

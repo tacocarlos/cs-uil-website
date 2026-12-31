@@ -1,5 +1,6 @@
 import { createTRPCRouter, protectedProcedure } from "~/server/api/trpc";
 import { z } from "zod";
+import { isPracticeOnly } from "~/server/acting";
 import { db } from "~/server/db";
 import { user as userTable } from "~/server/db/schema/auth";
 import { eq } from "drizzle-orm";
@@ -14,6 +15,20 @@ export const userRouter = createTRPCRouter({
             .limit(1)
             .where(eq(userTable.id, ctx.user.id));
         return user;
+    }),
+
+    /**
+     * If someone else is acting as this user in this session: what they may
+     * do and when it ends (for the banner). Otherwise null.
+     */
+    getActing: protectedProcedure.query(async ({ ctx }) => {
+        const { session } = ctx.session;
+        if (!session.impersonatedBy) return null;
+        return {
+            userName: ctx.user.name,
+            practiceOnly: await isPracticeOnly(session),
+            expiresAt: session.expiresAt,
+        };
     }),
 
     toggleLeaderboardVisibility: protectedProcedure

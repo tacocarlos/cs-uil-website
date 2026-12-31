@@ -79,7 +79,12 @@ describe("resolvesToPublicAddresses", () => {
         expect(await resolvesToPublicAddresses("localhost")).toBe(false);
     });
 
-    test("names that don't resolve aren't public", async () => {
-        expect(await resolvesToPublicAddresses("pl.invalid")).toBe(false);
-    });
+    // Some networks take several seconds to say a name doesn't exist.
+    test(
+        "names that don't resolve aren't public",
+        { timeout: 20_000 },
+        async () => {
+            expect(await resolvesToPublicAddresses("pl.invalid")).toBe(false);
+        },
+    );
 });

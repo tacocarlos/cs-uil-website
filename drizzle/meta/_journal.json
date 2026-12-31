@@ -141,6 +141,20 @@
       "when": 1797810714715,
       "tag": "0019_room_join_links",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798661069719,
+      "tag": "0020_act_as_log",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798662621163,
+      "tag": "0021_submission_acted_by",
+      "breakpoints": true
     }
   ]
 }

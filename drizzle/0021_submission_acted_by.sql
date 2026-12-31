@@ -1,0 +1,2 @@
+ALTER TABLE "uil_submission" ADD COLUMN "actedById" text;--> statement-breakpoint
+ALTER TABLE "uil_submission" ADD CONSTRAINT "submission_acted_by_id_fk" FOREIGN KEY ("actedById") REFERENCES "public"."uil_user"("id") ON DELETE set null ON UPDATE no action;

@@ -11,8 +11,11 @@ import { db } from "~/server/db";
 import { problemRun, submission } from "~/server/db/schema/submission";
 import { user as userTable } from "~/server/db/schema/auth";
 import { and, desc, eq, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { inSchool } from "~/server/organizations";
 import { type ProblemProgress } from "~/lib/problems/status";
+
+const actor = alias(userTable, "actor");
 
 // Student procedures return the signed-in user's own submissions only;
 // teacher procedures see and change only their school's students'.
@@ -87,9 +90,12 @@ export const submissionRouter = createTRPCRouter({
                     userName: userTable.name,
                     userEmail: accountLabelSql,
                     attemptNum: submission.attemptNumber,
+                    /** Whose session it was made in, if not the student's. */
+                    actedByName: actor.name,
                 })
                 .from(submission)
                 .leftJoin(userTable, eq(submission.userId, userTable.id))
+                .leftJoin(actor, eq(submission.actedById, actor.id))
                 // Checks membership in this school only, so students in
                 // several schools aren't duplicated or misjudged.
                 .where(
